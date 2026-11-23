@@ -64,6 +64,35 @@ To add another input image, simply add the image to the [samples folder](https:/
 
 ## APViT convolutional filters and feature maps
 
+### Grad-CAM
+
+Use `--mode gradcam` to visualize standard
+[Grad-CAM (Selvaraju et al.)](https://arxiv.org/abs/1610.02391). The default
+target layer is `extractor.body.2`; `--layer`/`--layers` can select other spatial
+modules. `--class-index` selects a zero-based checkpoint class index; if omitted,
+each model/input's predicted class is used. APViT's differentiable `inference()`
+path provides logits before softmax. The implementation spatially averages
+target-logit gradients per channel, sums gradient-weighted activations, and
+applies ReLU. Frozen CNN parameters are supported, without modifying the model
+source or accumulating parameter gradients. `--p` is not used for Grad-CAM.
+
+```powershell
+python viz_features_apvit.py --apvit-root ../APViT --checkpoint /path/to/epoch_40.pth --image /path/to/face.jpg --mode gradcam --class-index 4
+python viz_features_apvit.py --apvit-root ../APViT --checkpoints /path/to/model1/epoch_40.pth /path/to/model2/epoch_40.pth --image /path/to/face.jpg --mode compare_models --map-method gradcam --class-index 4 --blurs 0 8 --all-blurs
+```
+
+For comparisons, specify a common class index to explain the same class across
+models; the predicted-class default may explain different classes. Grad-CAM
+outputs have distinct filenames and record target/predicted class indices.
+Standalone NPZ files also contain channel weights and logits. Grayscale maps,
+chromatic overlays, border masking, and model/sigma folders follow the existing
+plot conventions. Raw Grad-CAM values are preserved; displayed maps are
+normalized by their valid interior spatial sum. `--border 0` includes the full
+map, while the default `--border 1` masks its outer cells. Gradients pass through
+the currently selected APViT tokens; discrete top-k selection itself is not
+differentiated. This is class-specific attribution, separate from activation
+aggregation.
+
 For one spatial summary per model/input, use `--mode aggregate`. This computes
 `mean(abs(features)**p, axis=channels)` over **all** channels. Defaults are
 `--layer extractor.body.2 --p 2`. Select any supported spatial layer and any
@@ -177,8 +206,8 @@ mode requires convolutional layers; features mode accepts any module returning
 `[1, C, H, W]` (or a single spatial tensor in a tuple/list). Transformer tokens
 are not reshaped into grids. The 1x1 convolution `vit.projs.0` can also be
 selected, but its kernel slices are single scalar weights, not spatial patterns.
-No Grad-CAM, attention rollout, relevance propagation, or attribution methods
-are implemented by this script.
+Grad-CAM is available separately; the filters, features, and aggregate modes
+remain direct weight/activation visualizations.
 
 Each layer produces PNG grids, NPZ files containing unnormalized full arrays,
 and JSON settings. Outputs are saved under `OUTPUT_DIR/MODEL_NAME_testBLUR/`

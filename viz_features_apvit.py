@@ -2,7 +2,7 @@
 
 Run with --help for usage. Requires the external APViT checkout and its
 dependencies, args_for_build_mdl.json, and an original classifier checkpoint.
-Outputs are kernel-weight grids and feature-map grids, not attribution maps.
+Supports kernel weights, feature maps, spatial aggregation, and Grad-CAM.
 """
 
 import argparse
@@ -28,7 +28,11 @@ def parse_args():
                         default=Path(__file__).resolve().with_name('apvit_paths.local.json'),
                         help='Local overrides for extractor.pretrained and vit.pretrained')
     parser.add_argument('--image', type=Path)
-    parser.add_argument('--mode', choices=('filters', 'features', 'both', 'aggregate', 'compare_models'), default='both')
+    parser.add_argument('--mode', choices=('filters', 'features', 'both', 'aggregate', 'compare_models', 'gradcam'), default='both')
+    parser.add_argument('--class-index', type=int,
+                        help='Grad-CAM target class index; defaults to each model/input prediction')
+    parser.add_argument('--map-method', choices=('activation', 'gradcam'), default='activation',
+                        help='Map method for compare_models (default: activation)')
     parser.add_argument('--p', type=float, default=2,
                         help='Aggregate mean(abs(features)**p) over all channels (default: 2)')
     parser.add_argument('--border', type=int, default=1,
@@ -56,7 +60,9 @@ def parse_args():
         parser.error('--p must be finite and at least 1')
     if args.border < 0:
         parser.error('--border must be nonnegative')
-    if args.mode in ('aggregate', 'compare_models') and (args.channels is not None or args.input_channels is not None):
+    if args.class_index is not None and args.class_index < 0:
+        parser.error('--class-index must be nonnegative')
+    if args.mode in ('aggregate', 'compare_models', 'gradcam') and (args.channels is not None or args.input_channels is not None):
         parser.error('aggregation uses all channels; omit --channels and --input-channels')
     if not args.list_layers:
         if args.checkpoints is None:
@@ -140,7 +146,7 @@ def legacy_pretrained_loading():
             os.environ[variable] = previous
 
 
-def spatial_tensor(output):
+def spatial_output(output):
     """Accept a tensor or the single spatial output of a backbone stage."""
     import torch
 
@@ -153,7 +159,68 @@ def spatial_tensor(output):
     if not isinstance(output, torch.Tensor) or output.ndim != 4 or output.shape[0] != 1:
         raise ValueError('Select a layer returning [1, C, H, W]. Pooled transformer '
                          'tokens cannot be reshaped into a spatial grid.')
-    return output[0].detach().cpu().numpy().copy()
+    return output
+
+
+def spatial_tensor(output):
+    return spatial_output(output)[0].detach().cpu().numpy().copy()
+
+
+def compute_gradcam(model, tensor, layers, class_index=None):
+    """Grad-CAM from APViT pre-softmax logits; supports frozen backbone weights.
+
+    Reference: Selvaraju et al., https://arxiv.org/abs/1610.02391
+    """
+    import torch
+
+    modules = dict(model.named_modules())
+    captured = {layer: [] for layer in layers}
+    handles = []
+
+    def capture(layer, output):
+        activation = spatial_output(output)
+        captured[layer].append(activation)
+        # Prevent downstream in-place operations from altering the captured tensor.
+        if isinstance(output, torch.Tensor):
+            return output.clone()
+        replaced = [item.clone() if item is activation else item for item in output]
+        return tuple(replaced) if isinstance(output, tuple) else replaced
+
+    try:
+        for layer in layers:
+            handles.append(modules[layer].register_forward_hook(
+                lambda module, inputs, output, name=layer: capture(name, output)))
+        with torch.enable_grad():
+            # A differentiable input is needed even when every CNN parameter is frozen.
+            scores = model.inference(tensor.detach().clone().requires_grad_(True))
+            if not isinstance(scores, torch.Tensor) or scores.ndim != 2 or scores.shape[0] != 1:
+                raise ValueError('Grad-CAM requires differentiable logits shaped [1, classes].')
+            if not scores.requires_grad:
+                raise ValueError('Grad-CAM logits are detached from the computation graph.')
+            predicted = int(scores.detach().argmax(dim=1).item())
+            target = predicted if class_index is None else class_index
+            if target < 0 or target >= scores.shape[1]:
+                raise ValueError('class-index must be between 0 and {}.'.format(scores.shape[1] - 1))
+            for layer, outputs in captured.items():
+                if len(outputs) != 1:
+                    raise ValueError('{} must execute exactly once; got {} calls.'.format(layer, len(outputs)))
+            activations = [captured[layer][0] for layer in layers]
+            gradients = torch.autograd.grad(scores[0, target], activations, allow_unused=True)
+            results = {}
+            for layer, activation, gradient in zip(layers, activations, gradients):
+                if gradient is None:
+                    raise ValueError('{} has no differentiable path to the target logit.'.format(layer))
+                weights = gradient.mean(dim=(2, 3), keepdim=True)
+                cam = (activation * weights).sum(dim=1).clamp_min(0)
+                results[layer] = dict(raw_map=cam[0].detach().cpu().numpy().copy(),
+                                      channel_weights=weights[0, :, 0, 0].detach().cpu().numpy().copy(),
+                                      logits=scores[0].detach().cpu().numpy().copy(),
+                                      target_class=target, predicted_class=predicted,
+                                      feature_shape=list(activation.shape[1:]))
+            return results
+    finally:
+        for handle in handles:
+            handle.remove()
 
 
 def normalize(values):
@@ -218,20 +285,28 @@ def aggregation_display(raw, border=1):
     return display, alpha, mask, limit
 
 
-def save_aggregation(features, image, args, layer):
+def save_aggregation(features, image, args, layer, gradcam_result=None):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     import numpy as np
 
-    raw, normalized = aggregate_spatial(features, args.p)
+    if gradcam_result is None:
+        raw, normalized = aggregate_spatial(features, args.p)
+        method_label = 'All-channel spatial aggregation'
+        suffix = 'aggregate_p{:g}'.format(args.p)
+    else:
+        raw = np.asarray(gradcam_result['raw_map'], dtype=np.float64)
+        normalized = raw / raw.sum() if raw.sum() > 0 else np.zeros_like(raw)
+        method_label = 'Grad-CAM (class {})'.format(gradcam_result['target_class'])
+        suffix = 'gradcam_class{}'.format(gradcam_result['target_class'])
     display, alpha, mask, limit = aggregation_display(raw, args.border)
     fig, axes = plt.subplots(1, 3, figsize=(11, 3.5))
     axes[0].imshow(image)
     axes[0].set_title('Model input')
     heatmap = axes[1].imshow(np.ma.array(display, mask=~mask), cmap='gray_r', vmin=0, vmax=limit,
                              interpolation='nearest')
-    axes[1].set_title('All-channel spatial aggregation')
+    axes[1].set_title(method_label)
     axes[2].imshow(image)
     rgba = plt.get_cmap('inferno')(display / limit)
     rgba[..., 3] = alpha
@@ -245,18 +320,21 @@ def save_aggregation(features, image, args, layer):
     overlay_scale = matplotlib.cm.ScalarMappable(
         norm=matplotlib.colors.Normalize(vmin=0, vmax=limit), cmap='inferno')
     fig.colorbar(overlay_scale, ax=axes[2], fraction=0.046, pad=0.04, label='Fraction of spatial sum')
-    fig.suptitle('{} | test blur={:g} | {} | p={:g}'.format(
-        model_display_name(args.checkpoint), args.blur, layer, args.p))
+    fig.suptitle('{} | test blur={:g} | {} | {}'.format(
+        model_display_name(args.checkpoint), args.blur, layer, suffix))
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    prefix = args.output_dir / '{}_{}_aggregate_p{:g}'.format(
-        args.image.stem, layer.replace('.', '_'), args.p)
+    prefix = args.output_dir / '{}_{}_{}'.format(args.image.stem, layer.replace('.', '_'), suffix)
     fig.savefig(str(prefix) + '.png', dpi=180)
     plt.close(fig)
-    np.savez_compressed(str(prefix) + '.npz', raw_map=raw, normalized_map=normalized,
-                        display_map=display, overlay_alpha=alpha, valid_mask=mask)
+    arrays = dict(raw_map=raw, normalized_map=normalized, display_map=display,
+                  overlay_alpha=alpha, valid_mask=mask)
+    if gradcam_result is not None:
+        arrays.update({key: gradcam_result[key] for key in
+                       ('channel_weights', 'logits', 'target_class', 'predicted_class')})
+    np.savez_compressed(str(prefix) + '.npz', **arrays)
     metadata = dict(image=str(args.image.resolve()), checkpoint=str(args.checkpoint.resolve()),
-                    layer=layer, p=args.p, feature_shape=list(features.shape),
+                    layer=layer, p=args.p, feature_shape=list(features.shape) if features is not None else gradcam_result['feature_shape'],
                     aggregation='mean(abs(features)**p, axis=channels)',
                     normalization='divide raw map by spatial sum; zero map remains zero',
                     border=args.border,
@@ -268,6 +346,11 @@ def save_aggregation(features, image, args, layer):
                     raw_spatial_mean=float(raw.mean()), raw_spatial_sum=float(raw.sum()),
                     image_size=args.image_size, blur=args.blur,
                     mean=[123.675, 116.28, 103.53], std=[58.395, 57.12, 57.375])
+    if gradcam_result is not None:
+        metadata.update(method='gradcam', p=None,
+                        aggregation='ReLU(sum_c(mean_hw(d logit / d activation_c) * activation_c))',
+                        target_class=gradcam_result['target_class'],
+                        predicted_class=gradcam_result['predicted_class'])
     Path(str(prefix) + '.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
     print('Saved {}.png, .npz, and .json'.format(prefix))
 
@@ -410,12 +493,12 @@ def run_model(args):
     checkpoint = torch.load(str(args.checkpoint), **load_options)
     state = checkpoint.get('state_dict', checkpoint)
     state = {key[7:] if key.startswith('module.') else key: value
-             for key, value in state.items()}code
+             for key, value in state.items()}
     model.load_state_dict(state, strict=True)
     model.to(device).eval()
     modules = dict(model.named_modules())
     layers = args.layers
-    if layers is None and args.mode in ('aggregate', 'compare_models'):
+    if layers is None and args.mode in ('aggregate', 'compare_models', 'gradcam'):
         layers = ['extractor.body.2']
     if layers is None:
         layers = [name for name, module in modules.items()
@@ -443,6 +526,19 @@ def run_model(args):
     pixels = (pixels - np.array([123.675, 116.28, 103.53], dtype=np.float32)) / np.array(
         [58.395, 57.12, 57.375], dtype=np.float32)
     tensor = torch.from_numpy(pixels.transpose(2, 0, 1).copy()).unsqueeze(0).to(device)
+    use_gradcam = args.mode == 'gradcam' or (args.mode == 'compare_models' and args.map_method == 'gradcam')
+    if use_gradcam:
+        cams = compute_gradcam(model, tensor, layers, args.class_index)
+        if args.mode == 'gradcam':
+            for layer in layers:
+                save_aggregation(None, image, args, layer, gradcam_result=cams[layer])
+            return
+        target = cams[layers[0]]['target_class']
+        return dict(checkpoint=str(args.checkpoint.resolve()),
+                    label='{} (sigma={:g}, class={})'.format(model_display_name(args.checkpoint), args.blur, target),
+                    model_index=args.model_index, blur=args.blur, image=image,
+                    maps={layer: cams[layer]['raw_map'] for layer in layers},
+                    target_class=target, predicted_class=cams[layers[0]]['predicted_class'])
     captured = capture_feature_maps(model, tensor, layers)
     if args.mode == 'compare_models':
         return dict(checkpoint=str(args.checkpoint.resolve()),
@@ -490,6 +586,10 @@ def save_model_comparison(results, args, layer):
     output = args.output_dir / 'compare_models' / sigma_folder
     output.mkdir(parents=True, exist_ok=True)
     prefix = output / '{}_{}_p{:g}'.format(args.image.stem, layer.replace('.', '_'), args.p)
+    is_gradcam = getattr(args, 'map_method', 'activation') == 'gradcam'
+    if is_gradcam:
+        target_suffix = 'predicted' if args.class_index is None else str(args.class_index)
+        prefix = output / '{}_{}_gradcam_class{}'.format(args.image.stem, layer.replace('.', '_'), target_suffix)
 
     model_count = len({result['model_index'] for result in results}) if all_blurs else len(results)
     row_count = 2 * len(sigmas) if all_blurs else 3
@@ -527,7 +627,8 @@ def save_model_comparison(results, args, layer):
     overlay_scale = matplotlib.cm.ScalarMappable(
         norm=matplotlib.colors.Normalize(vmin=0, vmax=limit), cmap='inferno')
     fig.colorbar(overlay_scale, ax=overlay_axes, label='Fraction of interior spatial sum', shrink=0.8)
-    fig.suptitle('{} | {} | p={:g}'.format(args.image.name, layer, args.p))
+    method_label = 'Grad-CAM' if is_gradcam else 'activation p={:g}'.format(args.p)
+    fig.suptitle('{} | {} | {}'.format(args.image.name, layer, method_label))
     fig.savefig(str(prefix) + '_models.png', dpi=180)
     plt.close(fig)
 
@@ -543,12 +644,13 @@ def save_model_comparison(results, args, layer):
     for axis in axes.ravel():
         axis.axis('off')
     fig.colorbar(heatmap, ax=axes.ravel().tolist(), label='Difference in spatial fraction (red: first > second)', shrink=0.8)
-    fig.suptitle('{} | {} | signed pair differences'.format(args.image.name, layer))
+    fig.suptitle('{} | {} | {} signed pair differences'.format(args.image.name, layer, method_label))
     fig.savefig(str(prefix) + '_differences.png', dpi=180)
     plt.close(fig)
     np.savez_compressed(str(prefix) + '.npz', raw_maps=np.stack(raw_maps), display_maps=maps,
                         differences=differences, pairs=np.asarray(pairs), valid_mask=mask,
-                        model_labels=np.asarray(labels))
+                        model_labels=np.asarray(labels),
+                        target_classes=np.asarray([r.get('target_class', -1) for r in results]))
     metadata = dict(image=str(args.image.resolve()), layer=layer, p=args.p, border=args.border,
                     models=[dict(checkpoint=r['checkpoint'], label=r['label'], blur=r['blur']) for r in results],
                     normalization='each map divided by its border-excluded spatial sum',
@@ -558,6 +660,10 @@ def save_model_comparison(results, args, layer):
                     difference_scope='model pairs at each common sigma' if all_blurs else 'all model pairs',
                     color_limits=[0, limit], difference_color_limits=[-difference_limit, difference_limit],
                     pairs=pairs, difference_definition='display_maps[i] - display_maps[j]; zero-based pair indices')
+    if is_gradcam:
+        metadata.update(method='gradcam', p=None,
+                        target_classes=[r['target_class'] for r in results],
+                        predicted_classes=[r['predicted_class'] for r in results])
     Path(str(prefix) + '.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
     print('Saved {}_models.png, _differences.png, .npz, and .json'.format(prefix))
 

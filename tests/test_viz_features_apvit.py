@@ -12,7 +12,7 @@ from torch import nn
 from apvit_model_names import MODEL_DISPLAY_NAMES
 
 from viz_features_apvit import (aggregate_spatial, aggregation_display, capture_feature_maps,
-                                model_display_name, model_runs, save_aggregation, save_filters, save_model_comparison,
+                                compute_gradcam, model_display_name, model_runs, save_aggregation, save_filters, save_model_comparison,
                                 save_visualization)
 
 
@@ -26,7 +26,65 @@ class SmallModel(nn.Module):
         return self.relu(self.conv(x))
 
 
+class GradCamModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv2d(3, 2, 1, bias=False)
+        self.relu = nn.ReLU(inplace=True)
+        self.head = nn.Linear(2, 2, bias=False)
+        with torch.no_grad():
+            self.conv.weight.zero_()
+            self.conv.weight[0, 0, 0, 0] = 1
+            self.conv.weight[1, 1, 0, 0] = 1
+            self.head.weight.copy_(torch.tensor([[2., -1.], [-2., 1.]]))
+
+    def inference(self, x):
+        return self.head(self.relu(self.conv(x)).mean(dim=(2, 3)))
+
+
 class FeatureVisualizationTests(unittest.TestCase):
+    def test_gradcam_matches_analytic_result_for_frozen_model(self):
+        model = GradCamModel().eval().requires_grad_(False)
+        tensor = torch.tensor([[[[1., 2.], [3., 4.]], [[4., 3.], [2., 1.]], [[0., 0.], [0., 0.]]]])
+        state = {k: v.clone() for k, v in model.state_dict().items()}
+        cam = compute_gradcam(model, tensor, ['conv', 'relu'], class_index=0)
+        expected = (2 * tensor[0, 0] - tensor[0, 1]).clamp_min(0).numpy() / 4
+        np.testing.assert_allclose(cam['conv']['raw_map'], expected)
+        np.testing.assert_allclose(cam['relu']['raw_map'], expected)
+        np.testing.assert_allclose(cam['conv']['channel_weights'], [0.5, -0.25])
+        other = compute_gradcam(model, tensor, ['conv'], class_index=1)['conv']
+        np.testing.assert_allclose(other['raw_map'],
+                                   (-2 * tensor[0, 0] + tensor[0, 1]).clamp_min(0).numpy() / 4)
+        auto = compute_gradcam(model, tensor, ['conv'])['conv']
+        self.assertEqual(auto['target_class'], auto['predicted_class'])
+        self.assertEqual(auto['target_class'], 0)
+        self.assertFalse(model.conv._forward_hooks)
+        self.assertFalse(model.relu._forward_hooks)
+        self.assertFalse(tensor.requires_grad)
+        for key, value in model.state_dict().items():
+            torch.testing.assert_close(value, state[key])
+        self.assertTrue(all(p.grad is None for p in model.parameters()))
+        with self.assertRaises(ValueError):
+            compute_gradcam(model, tensor, ['conv'], class_index=2)
+        self.assertFalse(model.conv._forward_hooks)
+
+    def test_gradcam_export(self):
+        model = GradCamModel().eval()
+        cam = compute_gradcam(model, torch.ones(1, 3, 4, 5), ['conv'], 0)['conv']
+        with tempfile.TemporaryDirectory() as directory:
+            args = SimpleNamespace(output_dir=Path(directory), p=2, border=1,
+                                   checkpoint=Path('work_dirs/RAF_blur0_freeze/epoch.pth'),
+                                   image=Path('face.jpg'), image_size=8, blur=0)
+            save_aggregation(None, Image.new('RGB', (8, 8)), args, 'conv', cam)
+            prefix = Path(directory) / 'face_conv_gradcam_class0'
+            with np.load(str(prefix) + '.npz') as data:
+                np.testing.assert_allclose(data['raw_map'], cam['raw_map'])
+                self.assertEqual(int(data['target_class']), 0)
+                self.assertEqual(data['logits'].shape, (2,))
+            metadata = json.loads(Path(str(prefix) + '.json').read_text())
+            self.assertEqual(metadata['method'], 'gradcam')
+            self.assertIsNone(metadata['p'])
+
     def test_all_blurs_cartesian_runs_and_comparison(self):
         args = SimpleNamespace(checkpoints=[Path('work_dirs/a/epoch.pth'), Path('work_dirs/b/epoch.pth')],
                                blurs=[0, 4, 8], all_blurs=True, p=2, border=1,
@@ -49,6 +107,17 @@ class FeatureVisualizationTests(unittest.TestCase):
             self.assertTrue(metadata['all_blurs'])
             self.assertTrue(Path(str(prefix) + '_models.png').is_file())
             self.assertTrue(Path(str(prefix) + '_differences.png').is_file())
+            args.map_method = 'gradcam'
+            args.class_index = 0
+            for result in results:
+                result.update(target_class=0, predicted_class=1)
+            save_model_comparison(results, args, 'body')
+            gradcam_prefix = prefix.parent / 'face_body_gradcam_class0'
+            with np.load(str(gradcam_prefix) + '.npz') as data:
+                np.testing.assert_array_equal(data['target_classes'], [0] * len(results))
+            cam_metadata = json.loads(Path(str(gradcam_prefix) + '.json').read_text())
+            self.assertEqual(cam_metadata['method'], 'gradcam')
+            self.assertIsNone(cam_metadata['p'])
 
     def test_display_names(self):
         for name, label in MODEL_DISPLAY_NAMES.items():
