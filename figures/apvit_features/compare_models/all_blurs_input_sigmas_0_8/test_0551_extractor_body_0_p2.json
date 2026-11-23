@@ -1,0 +1,112 @@
+{
+  "image": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\Faces_Paper\\images_for_intro_fig\\test_0551.jpg",
+  "layer": "extractor.body.0",
+  "p": 2,
+  "border": 1,
+  "models": [
+    {
+      "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur0_freeze\\epoch_40.pth",
+      "label": "High (sigma=0)",
+      "blur": 0.0
+    },
+    {
+      "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur0_freeze\\epoch_40.pth",
+      "label": "High (sigma=8)",
+      "blur": 8.0
+    },
+    {
+      "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur0_pretrained0-8_freeze\\epoch_40.pth",
+      "label": "Mixed (HR finetune) (sigma=0)",
+      "blur": 0.0
+    },
+    {
+      "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur0_pretrained0-8_freeze\\epoch_40.pth",
+      "label": "Mixed (HR finetune) (sigma=8)",
+      "blur": 8.0
+    },
+    {
+      "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur8_pretrained0-8_freeze_fix_projs\\epoch_40.pth",
+      "label": "Mixed (LR finetune) (sigma=0)",
+      "blur": 0.0
+    },
+    {
+      "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur8_pretrained0-8_freeze_fix_projs\\epoch_40.pth",
+      "label": "Mixed (LR finetune) (sigma=8)",
+      "blur": 8.0
+    },
+    {
+      "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur8_freeze\\epoch_40.pth",
+      "label": "Low (sigma=0)",
+      "blur": 0.0
+    },
+    {
+      "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur8_freeze\\epoch_40.pth",
+      "label": "Low (sigma=8)",
+      "blur": 8.0
+    }
+  ],
+  "normalization": "each map divided by its border-excluded spatial sum",
+  "comparison": "spatial distributions, not absolute activation magnitudes",
+  "overlay_colormap": "inferno",
+  "all_blurs": true,
+  "difference_scope": "model pairs at each common sigma",
+  "color_limits": [
+    0,
+    0.001950468162630898
+  ],
+  "difference_color_limits": [
+    -0.0014816875797223179,
+    0.0014816875797223179
+  ],
+  "pairs": [
+    [
+      0,
+      2
+    ],
+    [
+      0,
+      4
+    ],
+    [
+      0,
+      6
+    ],
+    [
+      2,
+      4
+    ],
+    [
+      2,
+      6
+    ],
+    [
+      4,
+      6
+    ],
+    [
+      1,
+      3
+    ],
+    [
+      1,
+      5
+    ],
+    [
+      1,
+      7
+    ],
+    [
+      3,
+      5
+    ],
+    [
+      3,
+      7
+    ],
+    [
+      5,
+      7
+    ]
+  ],
+  "difference_definition": "display_maps[i] - display_maps[j]; zero-based pair indices"
+}

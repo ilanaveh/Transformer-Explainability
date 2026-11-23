@@ -1,4 +1,5 @@
 *.pyc
+apvit_paths.local.json
 all_good_vis/
 __pycache__
 *.tar

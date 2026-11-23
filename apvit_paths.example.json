@@ -1,0 +1,4 @@
+{
+  "extractor.pretrained": "C:/path/to/IR_SE_50_ArcFace_Blur8_2wrkrs_watchdog/checkpoint.pth.tar",
+  "vit.pretrained": "C:/path/to/deit_blur8_BS128/best_checkpoint.pth"
+}

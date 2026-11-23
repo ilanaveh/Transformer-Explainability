@@ -1,0 +1,31 @@
+{
+  "image": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\Faces_Paper\\images_for_intro_fig\\test_0551.jpg",
+  "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur8_freeze\\epoch_40.pth",
+  "layer": "extractor.input_layer.0",
+  "p": 2,
+  "feature_shape": [
+    64,
+    112,
+    112
+  ],
+  "aggregation": "mean(abs(features)**p, axis=channels)",
+  "normalization": "divide raw map by spatial sum; zero map remains zero",
+  "border": 1,
+  "display": "border excluded before spatial normalization and color scaling; original grid positions preserved; per-map color limit",
+  "colormap": "gray_r (white low, black high)",
+  "overlay_alpha": "constant 0.5 in interior; masked border transparent",
+  "raw_spatial_mean": 0.4444287974835973,
+  "raw_spatial_sum": 5574.914835634245,
+  "image_size": 112,
+  "blur": 8.0,
+  "mean": [
+    123.675,
+    116.28,
+    103.53
+  ],
+  "std": [
+    58.395,
+    57.12,
+    57.375
+  ]
+}

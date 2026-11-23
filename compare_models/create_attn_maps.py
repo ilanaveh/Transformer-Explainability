@@ -27,7 +27,8 @@ import json
 import copy
 from baselines.ViT.ViT_LRP import deit_base_patch16_224_apvit as apvit_LRP
 
-apvit_pth = "/home/projects/bagon/ilanaveh/code/Transformers/APViT"
+# apvit_pth = "/home/projects/bagon/ilanaveh/code/Transformers/APViT"
+apvit_pth = "../../APViT"
 sys.path.insert(0, apvit_pth)
 from mmcls.datasets.raf import RAF
 from mmcls.models.classifiers.pool_vit import PoolingVitClassifier
