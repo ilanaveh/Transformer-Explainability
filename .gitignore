@@ -1,5 +1,7 @@
 *.pyc
 apvit_paths.local.json
+feature_visualization/*.local.json
+/figures/
 all_good_vis/
 __pycache__
 *.tar

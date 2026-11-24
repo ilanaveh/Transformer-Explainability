@@ -1,0 +1,14 @@
+{
+  "apvit_root": "../../APViT",
+  "models": ["RAF_blur0_pretrained0-8_freeze", "RAF_blur8_pretrained0-8_freeze_fix_projs"],
+  "images": ["../samples/test_images_apvit/*.jpg"],
+  "mode": "compare_models",
+  "map_method": "activation",
+  "layers": ["extractor.body.2"],
+  "sigmas": [0, 8],
+  "all_blurs": true,
+  "p": 2,
+  "border": 1,
+  "data_only": false,
+  "plots": ["all"]
+}

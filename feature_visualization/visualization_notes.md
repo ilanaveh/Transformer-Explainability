@@ -4,7 +4,7 @@
 > convolutional kernel weights and intermediate feature maps with `--mode
 > filters`, `--mode features`, or `--mode both`. Its default is the first CNN
 > convolution, and it no longer creates the aggregate activation overlay
-> discussed below. See README.md for current usage.
+> discussed below. See feature_visualization/README.md for current usage.
 
 I chose `vit.projs.0` as a practical starting point, **not because the literature identifies it as the best layer**. Also, “feature visualization” was a broad name for what I implemented: the script currently shows **activation maps for a supplied image**.
 

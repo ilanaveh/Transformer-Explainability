@@ -9,11 +9,13 @@ import numpy as np
 from PIL import Image
 import torch
 from torch import nn
-from apvit_model_names import MODEL_DISPLAY_NAMES
+from feature_visualization.model_names import MODEL_DISPLAY_NAMES
 
-from viz_features_apvit import (aggregate_spatial, aggregation_display, capture_feature_maps,
-                                compute_gradcam, model_display_name, model_runs, save_aggregation, save_filters, save_model_comparison,
-                                save_visualization)
+from feature_visualization.maps import (aggregate_spatial, aggregation_display,
+                                        capture_feature_maps, compute_gradcam)
+from feature_visualization.models import model_display_name
+from feature_visualization._runs import model_runs
+from feature_visualization.outputs import save_aggregation, save_filters, save_model_comparison, save_visualization
 
 
 class SmallModel(nn.Module):
