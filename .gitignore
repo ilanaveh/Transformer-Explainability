@@ -1,6 +1,9 @@
 *.pyc
 apvit_paths.local.json
 feature_visualization/*.local.json
+codex_handoff/source_snapshot.zip
+codex_handoff/working_changes.patch
+codex_handoff/manifest.json
 /figures/
 all_good_vis/
 __pycache__
