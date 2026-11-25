@@ -25,6 +25,7 @@ file; CLI paths are relative to your working directory. `--help` lists options.
 | `both` | Filters and individual channel maps | First CNN convolution |
 | `gradcam` | Class-specific Grad-CAM | `extractor.body.2` |
 | `compare_models` | Shared-scale model grid and pair differences | `extractor.body.2` |
+| `mean_features` | Average saved maps across test images, then plot means; no model loading | All saved layers |
 
 | Option | Usage |
 |---|---|
@@ -50,6 +51,77 @@ compare spatial distributions. All-blur grids use two rows per sigma and model
 pairs are compared at the same sigma. Specify a common Grad-CAM class to explain
 the same class across models. Grad-CAM follows [Selvaraju et al.](https://arxiv.org/abs/1610.02391).
 
+## Mean maps over test images
+
+After generating per-image files, run either command:
+
+```powershell
+python feature_visualization/mean_maps.py --maps-dir "figures/apvit_features"
+python feature_visualization/main.py --mode mean_features --maps-dir "figures/apvit_features"
+```
+
+This averages saved `features` tensors across distinct test images **separately
+for each model, input sigma, and layer**. Figures show mean channels (first 16;
+change with `--top-k` or `--channels`). All mean channels are saved in NPZ files,
+with image counts and source-file lists in JSON. Outputs go under
+`OUTPUT_DIR/mean_feature_maps/MODEL_testSIGMA/`.
+
+Existing matching means are reused by default, without reading individual-image
+map arrays. This makes changes to layouts, channels, color display, or border
+masking fast. Mean files are searched under the output directory and maps
+directory; `--maps-dir` may also point directly into `mean_feature_maps/`.
+With explicit `--models`, `--sigmas`, and `--layers`, mean-feature files are
+loaded by their constructed paths, without scanning folders. Emotion folder
+names come from the fixed RAF emotion list. For saved aggregate maps, also
+specify `--p`; for Grad-CAM, specify `--class-index` to select an exact filename.
+Omitted selections use shallow model-folder and matching-filename discovery,
+never a recursive scan over every JSON file.
+Use `--recompute-means` after adding/changing per-image maps or labels, or to
+discover additional model/layer/emotion groups. If no matching means exist,
+they are computed from the per-image files as before.
+
+Optional filters: `--models m1 m2`, `--layers extractor.body.0 extractor.body.2`,
+and `--sigmas 0 8`. Omitted filters include all saved models/layers/sigmas;
+checkpoint files and original images are not required. Use `--mean-source
+aggregate` or `--mean-source gradcam` to average previously saved spatial maps
+instead. Grad-CAM target classes and aggregation p values stay in separate
+groups. The arithmetic mean uses raw values, before display normalization;
+spatial-map borders are masked only for display. Use `--data-only` to save
+the means without figures. Filter-weight files and comparison bundles are skipped.
+
+To save means separately for each **ground-truth emotion**:
+
+```powershell
+python feature_visualization/main.py --mode mean_features --maps-dir "figures/apvit_features" --by-emotion
+```
+
+The default label file is `../../Data/RAF-DB/list_patition_label.txt`, resolved
+from the repository location. Override with `--labels-file "X/list_patition_label.txt"`.
+The standalone `mean_maps.py` accepts the same options. Files go under
+`mean_feature_maps/MODEL_testSIGMA/by_emotion/EMOTION/`. Each output records the
+emotion, image count, and source images. Labels use the original RAF-DB IDs:
+1 Surprise, 2 Fear, 3 Disgust, 4 Happy, 5 Sad, 6 Angry, 7 Neutral. `_aligned`,
+`_112`, and `_224` filename suffixes are matched to the original partition names.
+Missing labels raise an error rather than silently dropping images. Grad-CAM
+target classes remain separate from these ground-truth groups. Omit
+`--by-emotion` to retain the existing mean over all images.
+
+To put all available emotions in **one row** per model/sigma/layer:
+
+```powershell
+python feature_visualization/main.py --mode mean_features --by-emotion --emotion-layout row
+```
+
+Use `--emotion-layout both` to save separate emotion figures as well. Row figures
+are saved directly in `MODEL_testSIGMA/by_emotion/`, with `_emotions.png` suffix,
+one column per available emotion, image counts, and a shared grayscale colorbar.
+For raw `features`, each column summarizes the mean tensor over all channels
+using `mean(abs(mean_features)**p)` (default p=2). For `--mean-source aggregate`
+or `gradcam`, each column uses the corresponding mean spatial map directly.
+Each column is normalized by its interior spatial sum. Combined raw/display map
+arrays and settings are saved alongside the figure; `--data-only` suppresses
+both combined and separate figures while preserving those data files.
+
 ## Setup and files
 
 Set the two pretrained paths in `paths.local.json` (template: `paths.example.json`).
@@ -67,3 +139,4 @@ Code: `main.py` entry point; `cli.py` options; `workflow.py` batching; `models.p
 loading/preprocessing; `maps.py` computations; `outputs.py` numeric exports;
 `plotting.py` optional figures; `model_names.py` display labels.
 `compare_checkpoints.py` compares checkpoint parameters and BatchNorm buffers.
+`mean_maps.py` averages and plots saved per-image maps.

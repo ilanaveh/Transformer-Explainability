@@ -6,11 +6,16 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from feature_visualization.cli import parse_args
-from feature_visualization.workflow import run
 
 
 def main():
-    run(parse_args())
+    args = parse_args()
+    if args.mode == 'mean_features':
+        from feature_visualization.mean_maps import create_means
+        create_means(args)
+    else:
+        from feature_visualization.workflow import run
+        run(args)
 
 
 if __name__ == '__main__':

@@ -4,6 +4,7 @@ import glob
 import hashlib
 import json
 import math
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -61,13 +62,27 @@ def parse_args(argv=None):
     parser.add_argument('--image', '--images', dest='images', nargs='+', help='Files or quoted wildcard patterns')
     parser.add_argument('--input-dir', type=Path, help='Process all image files in a directory')
     parser.add_argument('--recursive', action=argparse.BooleanOptionalAction, default=False, help='Include subdirectories')
-    parser.add_argument('--mode', choices=('filters', 'features', 'both', 'aggregate', 'gradcam', 'compare_models'),
+    parser.add_argument('--mode', choices=('filters', 'features', 'both', 'aggregate', 'gradcam', 'compare_models', 'mean_features'),
                         default='aggregate')
+    parser.add_argument('--maps-dir', type=Path, default=REPO_ROOT / 'figures' / 'apvit_features',
+                        help='Saved per-image NPZ/JSON directory for mean_features mode (searched recursively)')
+    parser.add_argument('--mean-source', choices=('features', 'aggregate', 'gradcam'), default='features',
+                        help='Type of saved maps to average in mean_features mode')
+    parser.add_argument('--recompute-means', action='store_true',
+                        help='Ignore saved means and rebuild them from per-image maps')
+    parser.add_argument('--by-emotion', action=argparse.BooleanOptionalAction, default=False,
+                        help='Separate mean maps by ground-truth emotion from the RAF-DB partition file')
+    parser.add_argument('--emotion-layout', choices=('separate', 'row', 'both'), default='separate',
+                        help='Emotion mean figures: separate files, one row of emotions, or both')
+    parser.add_argument('--labels-file', type=Path,
+                        default=REPO_ROOT.parent.parent / 'Data' / 'RAF-DB' / 'list_patition_label.txt',
+                        help='RAF-DB filename/label pairs; default: ../../Data/RAF-DB/list_patition_label.txt')
     parser.add_argument('--map-method', choices=('activation', 'gradcam'), default='activation',
                         help='Map method for compare_models')
     parser.add_argument('--layer', '--layers', dest='layers', nargs='+',
                         help='Default: extractor.body.2 for maps; first CNN convolution for filters/features')
-    parser.add_argument('--blur', '--blurs', '--sigmas', dest='blurs', nargs='+', type=float, default=[0])
+    parser.add_argument('--blur', '--blurs', '--sigmas', dest='blurs', nargs='+', type=float,
+                        help='Input sigmas; default 0 for inference, all saved sigmas for mean_features')
     parser.add_argument('--all-blurs', action=argparse.BooleanOptionalAction, default=False,
                         help='Every model at every sigma; otherwise pair by order')
     parser.add_argument('--class-index', type=int, help='Grad-CAM class; default: predicted class')
@@ -86,6 +101,7 @@ def parse_args(argv=None):
     parser.add_argument('--list-layers', action='store_true')
     parser.add_argument('--output-dir', type=Path, default=REPO_ROOT / 'figures' / 'apvit_features')
     initial, _ = parser.parse_known_args(argv)
+    settings = {}
     if initial.config:
         config_path = initial.config.resolve()
         settings = json.loads(config_path.read_text(encoding='utf-8'))
@@ -100,7 +116,7 @@ def parse_args(argv=None):
         allowed = {action.dest for action in parser._actions} - {'help', 'config'}
         if set(settings) - allowed:
             parser.error('Unknown config options: {}'.format(', '.join(sorted(set(settings) - allowed))))
-        for key in ('apvit_root', 'model_args', 'local_paths', 'input_dir', 'output_dir'):
+        for key in ('apvit_root', 'model_args', 'local_paths', 'input_dir', 'output_dir', 'maps_dir', 'labels_file'):
             if settings.get(key) is not None:
                 path = Path(settings[key]).expanduser()
                 settings[key] = path if path.is_absolute() else config_path.parent / path
@@ -117,12 +133,17 @@ def parse_args(argv=None):
                                        else path for path in settings['checkpoints']]
         parser.set_defaults(**settings)
     args = parser.parse_args(argv)
+    tokens = sys.argv[1:] if argv is None else argv
+    args.mean_p_filter = args.p if 'p' in settings or any(token == '--p' or token.startswith('--p=') for token in tokens) else None
+    if args.blurs is None and args.mode != 'mean_features':
+        args.blurs = [0]
     try:
-        if args.mode not in ('filters', 'features', 'both', 'aggregate', 'gradcam', 'compare_models'):
+        if args.mode not in ('filters', 'features', 'both', 'aggregate', 'gradcam', 'compare_models', 'mean_features'):
             raise ValueError('Invalid visualization mode')
         if args.map_method not in ('activation', 'gradcam'):
             raise ValueError('Invalid map_method')
-        if not isinstance(args.blurs, list) or not args.blurs or any(not math.isfinite(b) or b < 0 for b in args.blurs):
+        if args.blurs is not None and (not isinstance(args.blurs, list) or not args.blurs or
+                                      any(not math.isfinite(b) or b < 0 for b in args.blurs)):
             raise ValueError('Sigmas must be a nonempty list of finite nonnegative numbers')
         if not math.isfinite(args.p) or args.p < 1:
             raise ValueError('p must be finite and at least 1')
@@ -136,6 +157,29 @@ def parse_args(argv=None):
             raise ValueError('Invalid plots selection')
         if not args.data_only and args.mode in ('aggregate', 'gradcam') and not set(args.plots) & {'all', 'maps', 'overlays'}:
             raise ValueError('Choose maps or overlays for standalone map modes')
+        if args.layers is not None and (not isinstance(args.layers, list) or
+                                       not all(isinstance(layer, str) for layer in args.layers)):
+            raise ValueError('layers must be a list of module names')
+        args.layers = list(dict.fromkeys(args.layers)) if args.layers else None
+        if args.mode == 'mean_features':
+            if args.list_layers:
+                raise ValueError('--list-layers requires an inference mode')
+            if args.mean_source not in ('features', 'aggregate', 'gradcam'):
+                raise ValueError('Invalid mean-source')
+            if args.emotion_layout not in ('separate', 'row', 'both'):
+                raise ValueError('Invalid emotion-layout')
+            if args.emotion_layout != 'separate' and not args.by_emotion:
+                raise ValueError('--emotion-layout row/both requires --by-emotion')
+            if not args.maps_dir.is_dir():
+                raise ValueError('Saved maps directory does not exist: {}'.format(args.maps_dir))
+            if args.by_emotion and args.recompute_means and (args.labels_file is None or not args.labels_file.is_file()):
+                raise ValueError('--by-emotion requires --labels-file pointing to the RAF-DB partition file')
+            args.checkpoints = args.checkpoints or []
+            return args
+        if args.by_emotion:
+            raise ValueError('--by-emotion is available in mean_features mode')
+        if args.emotion_layout != 'separate':
+            raise ValueError('--emotion-layout is available in mean_features mode')
         args.apvit_root = args.apvit_root.resolve()
         args.checkpoints = resolve_checkpoints(args.checkpoints, args.apvit_root, args.checkpoint_file)
         if not args.list_layers:
@@ -148,10 +192,6 @@ def parse_args(argv=None):
         args.images = collect_images(args.images, args.input_dir, args.recursive)
         if not args.list_layers and args.mode != 'filters' and not args.images:
             raise ValueError('Specify --images or --input-dir')
-        if args.layers is not None and (not isinstance(args.layers, list) or
-                                       not all(isinstance(layer, str) for layer in args.layers)):
-            raise ValueError('layers must be a list of module names')
-        args.layers = list(dict.fromkeys(args.layers)) if args.layers else None
     except (ValueError, TypeError) as error:
         parser.error(str(error))
     return args
