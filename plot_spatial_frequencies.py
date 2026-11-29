@@ -45,7 +45,7 @@ def radial_power(image, bin_edges):
     return 100 * band_power / total
 
 
-def read_images(directory, output_path, prefix):
+def read_images(directory, output_path, prefix, max_images):
     supported = Image.registered_extensions()
     images = []
     for path in sorted(directory.iterdir()):
@@ -64,6 +64,8 @@ def read_images(directory, output_path, prefix):
             print(f"Skipping {path}: need a finite, nonconstant 2D image", file=sys.stderr)
             continue
         images.append((path, image))
+        if len(images) == max_images:
+            break
     return images
 
 
@@ -84,7 +86,15 @@ def main():
     parser.add_argument("directories", type=Path, nargs="+", help="Directories containing images")
     parser.add_argument("-o", "--output", type=Path, default=Path("spatial_frequencies.png"))
     parser.add_argument("--log-y", action="store_true", help="Use a logarithmic power axis")
-    parser.add_argument("--prefix", default="", help="Only include filenames starting with this prefix")
+    parser.add_argument(
+        "--prefix", action="append",
+        help="Use one prefix for all directories, or repeat in directory order. "
+             "Use --prefix= for a directory with no filter.",
+    )
+    parser.add_argument(
+        "--max-images", type=int,
+        help="Use at most this many usable matching images per directory, sorted by filename.",
+    )
     parser.add_argument(
         "--tail-threshold", type=float, default=0.1,
         help="Power per bin in percent below which to trim the tail (default: 0.1; 0 keeps all bins)",
@@ -92,13 +102,20 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.tail_threshold < 100:
         parser.error("--tail-threshold must be at least 0 and below 100")
+    if args.max_images is not None and args.max_images < 1:
+        parser.error("--max-images must be a positive integer")
+    prefixes = args.prefix or [""]
+    if len(prefixes) == 1:
+        prefixes *= len(args.directories)
+    elif len(prefixes) != len(args.directories):
+        parser.error("provide one --prefix for all directories or one per directory")
 
     output_path = args.output.resolve()
     image_groups = []
-    for directory in args.directories:
+    for directory, prefix in zip(args.directories, prefixes):
         if not directory.is_dir():
             parser.error(f"directory does not exist: {directory}")
-        images = read_images(directory, output_path, args.prefix)
+        images = read_images(directory, output_path, prefix, args.max_images)
         if not images:
             print(f"Skipping {directory}: no usable images", file=sys.stderr)
             continue
