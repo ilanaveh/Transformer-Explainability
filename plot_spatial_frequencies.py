@@ -45,10 +45,12 @@ def radial_power(image, bin_edges):
     return 100 * band_power / total
 
 
-def read_images(directory, output_path):
+def read_images(directory, output_path, prefix):
     supported = Image.registered_extensions()
     images = []
     for path in sorted(directory.iterdir()):
+        if not path.name.startswith(prefix):
+            continue
         if not path.is_file() or path.suffix.lower() not in supported:
             continue
         if path.resolve() == output_path:
@@ -82,6 +84,7 @@ def main():
     parser.add_argument("directories", type=Path, nargs="+", help="Directories containing images")
     parser.add_argument("-o", "--output", type=Path, default=Path("spatial_frequencies.png"))
     parser.add_argument("--log-y", action="store_true", help="Use a logarithmic power axis")
+    parser.add_argument("--prefix", default="", help="Only include filenames starting with this prefix")
     parser.add_argument(
         "--tail-threshold", type=float, default=0.1,
         help="Power per bin in percent below which to trim the tail (default: 0.1; 0 keeps all bins)",
@@ -95,7 +98,7 @@ def main():
     for directory in args.directories:
         if not directory.is_dir():
             parser.error(f"directory does not exist: {directory}")
-        images = read_images(directory, output_path)
+        images = read_images(directory, output_path, args.prefix)
         if not images:
             print(f"Skipping {directory}: no usable images", file=sys.stderr)
             continue
@@ -134,8 +137,12 @@ def main():
     else:
         colors = cm.get_cmap("hsv")(np.linspace(0, 1, len(groups), endpoint=False))
     for index, (directory, spectra) in enumerate(groups):
-        color = "0.78" if len(groups) == 1 else colors[index]
-        mean_color = "0.25" if len(groups) == 1 else color
+        if len(groups) == 1:
+            color, mean_color = "0.78", "0.25"
+        else:
+            rgb = np.asarray(colors[index][:3])
+            color = 0.60 + 0.40 * rgb
+            mean_color = 0.75 * rgb
         shown = spectra[:, :bins_to_show]
         axis.plot(frequencies, shown.T, color=color, alpha=0.35, linewidth=0.7, zorder=2)
         name = names[index]
