@@ -12,8 +12,8 @@ from baselines.ViT.helpers import load_pretrained
 from baselines.ViT.weight_init import trunc_normal_
 from baselines.ViT.layer_helpers import to_2tuple
 
-# apvit_pth = "/home/projects/bagon/ilanaveh/code/Transformers/APViT"
-apvit_pth = "../../APViT"
+apvit_pth = "/home/projects/bagon/ilanaveh/code/Transformers/APViT"
+# apvit_pth = "../../APViT"
 sys.path.insert(0, apvit_pth)
 from mmcls.models.utils import top_pool
 from mmcls.models.vit.layers import DropPath

@@ -27,8 +27,8 @@ import json
 import copy
 from baselines.ViT.ViT_LRP import deit_base_patch16_224_apvit as apvit_LRP
 
-# apvit_pth = "/home/projects/bagon/ilanaveh/code/Transformers/APViT"
-apvit_pth = "../../APViT"
+apvit_pth = "/home/projects/bagon/ilanaveh/code/Transformers/APViT"
+# apvit_pth = "../../APViT"
 sys.path.insert(0, apvit_pth)
 from mmcls.datasets.raf import RAF
 from mmcls.models.classifiers.pool_vit import PoolingVitClassifier
@@ -46,7 +46,7 @@ EMOTIONS = list(CLS2IDX_RAFDB.values())
 MAP_RES = 'native'  # native / 'input_size'
 POOLING = True
 # models2save = ['mixed_low_test', 'lowres', 'mixed_hi_test', 'hires']  # more options: 'mixed_test16', 'low_test16'.
-models2save = ['mixed_low_test', 'lowres', 'mixed_hi_test', 'hires']
+models2save = ['mixed_low_test', 'lowres', 'mixed_hi_test', 'hires', 'mixed_low_test_irse', 'lowres_irse', 'mixed_hi_test_irse', 'hires_irse']
 attn_map_pth = 'attention_maps' if MAP_RES == 'input_size' else f'attention_maps/{MAP_RES.upper()}_RESOLUTION'
 attn_map_pth = attn_map_pth + '/WITH_POOLING' if POOLING else attn_map_pth
 
@@ -483,6 +483,8 @@ class IdentityHeadWithSimpleTest(nn.Module):
 
 
 def create_model(mdl_pth, mdl_args):
+    if 'irse' in mdl_pth:
+        args['extractor']['mode'] = 'ir_se'
     model = PoolingVitClassifier(**mdl_args)
     model.head = IdentityHeadWithSimpleTest()
     model.vit = apvit_LRP(pretrained=False, use_pooling=POOLING, num_classes=7)
@@ -519,6 +521,10 @@ if __name__ == '__main__':
         'low_test16': 'RAF_blur16_pretrained8_freeze',
         'mixed_test16': 'RAF_blur16_pretrained0-8_freeze',
         'hires': 'RAF_blur0_freeze',
+        'mixed_low_test_irse': 'RAF_blur8_pretrained0-8_irse_freeze',
+        'lowres_irse': 'RAF_blur8_irse_freeze',
+        'mixed_hi_test_irse': 'RAF_blur0_pretrained0-8_irse_freeze',
+        'hires_irse': 'RAF_blur0_irse_freeze',
     }
 
     test_blurs = {
@@ -528,6 +534,10 @@ if __name__ == '__main__':
         'low_test16': 16,
         'mixed_test16': 16,
         'hires': 0,
+        'mixed_low_test_irse': 8,
+        'lowres_irse': 8,
+        'hires_irse': 0,
+        'mixed_hi_test_irse': 0,
     }
     models = {mdl_nm: create_model(os.path.join(apvit_pth, 'work_dirs', model_names[mdl_nm]), args) for mdl_nm in models2save}
     test_datasets = {bl: RAF(data_prefix, pipelines[bl], ann_file=ann_file, test_mode=True) for bl in [0, 8, 16]}

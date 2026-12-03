@@ -367,16 +367,16 @@ if __name__ == "__main__":
     proto_output_size = (14, 14)
     face_output_size = (112, 112)
 
-    prototypes_true_correct = build_attention_prototypes_with_mean_faces(
-        df=df,
-        proto_output_size=proto_output_size,
-        face_output_size=face_output_size,
-        only_correct=True,
-        only_wrong=False,
-        target_mode="true_label",
-        group_cols=("model", "sigma", "target_label"),
-        image_col='image_id'
-    )
+    # prototypes_true_correct = build_attention_prototypes_with_mean_faces(
+    #     df=df,
+    #     proto_output_size=proto_output_size,
+    #     face_output_size=face_output_size,
+    #     only_correct=True,
+    #     only_wrong=False,
+    #     target_mode="true_label",
+    #     group_cols=("model", "sigma", "target_label"),
+    #     image_col='image_id'
+    # )
     #
     # prototypes_true_wrong = build_attention_prototypes_with_mean_faces(
     #     df=df,

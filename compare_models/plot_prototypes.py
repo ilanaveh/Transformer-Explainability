@@ -512,9 +512,9 @@ def summarize_prototype_results(
 
 pool_dir = '/WITH_POOLING' if POOLING else ''
 
-prototypes_true_correct = get_attention_prototypes(
-    prototype_dir=f'attention_prototypes/NATIVE_RESOLUTION{pool_dir}/true_label_correct'
-)
+# prototypes_true_correct = get_attention_prototypes(
+#     prototype_dir=f'attention_prototypes/NATIVE_RESOLUTION{pool_dir}/true_label_correct'
+# )
 # prototypes_true_correct = get_attention_prototypes(
 #     prototype_dir='attention_prototypes/true_label_correct'
 # )
@@ -533,22 +533,25 @@ prototypes_pred_all = get_attention_prototypes(
 
 model_sigma_rows = [
     # ('RAF_blur0_pretrained0-8_freeze', 0),
-    ('RAF_blur0_freeze', 0),
-    ('RAF_blur0_pretrained0-8_freeze', 0),
-    ('RAF_blur8_pretrained0-8_freeze_fix_projs', 8),
-    ('RAF_blur8_freeze', 8),
+    # ('RAF_blur0_freeze', 0),
+    # ('RAF_blur0_pretrained0-8_freeze', 0),
+    # ('RAF_blur8_pretrained0-8_freeze_fix_projs', 8),
+    # ('RAF_blur8_freeze', 8),
     # ('RAF_blur16_pretrained0-8_freeze', 16),
     # ('RAF_blur16_pretrained8_freeze', 16),
+    ('RAF_blur0_pretrained0-8_irse_freeze', 0),
+    ('RAF_blur8_pretrained0-8_irse_freeze', 8),
+    ('RAF_blur8_irse_freeze', 8),
 ]
 
-plot_prototype_grid(
-    prototypes=prototypes_true_correct,
-    model_sigma_rows=model_sigma_rows,
-    emotions=EMOTIONS,
-    output_path=f"figures/prototypes_true_label_correct{'_with_pool' if POOLING else ''}.png",
-    title="Emotion-specific attention prototypes in correct trials",
-    show_on_mean_face=True
-)
+# plot_prototype_grid(
+#     prototypes=prototypes_true_correct,
+#     model_sigma_rows=model_sigma_rows,
+#     emotions=EMOTIONS,
+#     output_path=f"figures/prototypes_true_label_correct{'_with_pool' if POOLING else ''}.png",
+#     title="Emotion-specific attention prototypes in correct trials",
+#     show_on_mean_face=True
+# )
 
 # plot_prototype_grid(
 #     prototypes=prototypes_true_wrong,
