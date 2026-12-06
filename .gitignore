@@ -25,3 +25,6 @@ compare_models/attention_maps/*
 # Add since there are two "imagenet.py" one lowercase and one capitilized - to avoid conflict.
 data/imagenet.py
 data/Imagenet.py
+
+# Add files with local-machine info:
+backbone_checkpoints_local/
