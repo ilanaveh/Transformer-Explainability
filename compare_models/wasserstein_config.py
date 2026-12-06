@@ -40,6 +40,22 @@ CONFIGS = {
         "sigma_b": 8,
         "target_mode": "pred_label",
     },
+    "mixed-irse_vs_low-irse_blur8_pred_label": {
+        **_COMMON,
+        "model_a": "RAF_blur8_irse_freeze",
+        "model_b": "RAF_blur8_pretrained0-8_irse_freeze",
+        "sigma_a": 8,
+        "sigma_b": 8,
+        "target_mode": "pred_label",
+    },
+    "mixed-irse_blur8_vs_blur0_pred_label": {
+        **_COMMON,
+        "model_a": "RAF_blur0_pretrained0-8_irse_freeze",
+        "model_b": "RAF_blur8_pretrained0-8_irse_freeze",
+        "sigma_a": 0,
+        "sigma_b": 8,
+        "target_mode": "pred_label",
+    },
 }
 
 DEFAULT_CONFIG = "mixed_vs_low_blur8_pred_label"
