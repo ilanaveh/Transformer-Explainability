@@ -46,7 +46,11 @@ EMOTIONS = list(CLS2IDX_RAFDB.values())
 MAP_RES = 'native'  # native / 'input_size'
 POOLING = True
 # models2save = ['mixed_low_test', 'lowres', 'mixed_hi_test', 'hires']  # more options: 'mixed_test16', 'low_test16'.
-models2save = ['mixed_low_test', 'lowres', 'mixed_hi_test', 'hires', 'mixed_low_test_irse', 'lowres_irse', 'mixed_hi_test_irse', 'hires_irse']
+models2save = ['mixed_low_test', 'lowres', 'mixed_hi_test', 'hires',
+               'mixed_low_test_irse', 'lowres_irse', 'mixed_hi_test_irse', 'hires_irse',
+               'mixed_low_test_irse_12', 'lowres_irse_12', 'mixed_hi_test_irse_12',
+               'mixed_low_test_irse_16', 'lowres_irse_16', 'mixed_hi_test_irse_16',
+               ]
 attn_map_pth = 'attention_maps' if MAP_RES == 'input_size' else f'attention_maps/{MAP_RES.upper()}_RESOLUTION'
 attn_map_pth = attn_map_pth + '/WITH_POOLING' if POOLING else attn_map_pth
 
@@ -333,7 +337,7 @@ def save_attention_maps_for_dataset(
 
     rows = []
 
-    for item_idx in tqdm(range(len(dataset)), desc=f"Saving maps: {model_name}"):
+    for item_idx in tqdm(range(len(dataset)), desc=f"Saving maps: {model_name} (using blur {test_blur})"):
 
         # ----------------------------------------------------
         # Adapt this block if your dataset returns tuples
@@ -468,9 +472,11 @@ pipeline_8 = [{'type': 'LoadImageFromFile'},
 
 pipeline_0 = copy.deepcopy(pipeline_8)
 pipeline_0.remove({'type': 'GaussianBlur', 'sigma_min': 8, 'sigma_max': 8})
+pipeline_12 = copy.deepcopy(pipeline_8)
+pipeline_12[1] = {'type': 'GaussianBlur', 'sigma_min': 12, 'sigma_max': 12}
 pipeline_16 = copy.deepcopy(pipeline_8)
 pipeline_16[1] = {'type': 'GaussianBlur', 'sigma_min': 16, 'sigma_max': 16}
-pipelines = {0: pipeline_0, 8: pipeline_8, 16: pipeline_16}
+pipelines = {0: pipeline_0, 8: pipeline_8, 12: pipeline_12, 16: pipeline_16}
 ann_file = '/home/projects/bagon/ilanaveh/data/RAF-DB/basic/EmoLabel/test.txt'
 
 
@@ -525,6 +531,12 @@ if __name__ == '__main__':
         'lowres_irse': 'RAF_blur8_irse_freeze',
         'mixed_hi_test_irse': 'RAF_blur0_pretrained0-8_irse_freeze',
         'hires_irse': 'RAF_blur0_irse_freeze',
+        'mixed_low_test_irse_12': 'RAF_blur12_pretrained0-12_irse_freeze',
+        'lowres_irse_12': 'RAF_blur12_irse_freeze',
+        'mixed_hi_test_irse_12': 'RAF_blur0_pretrained0-12_irse_freeze',
+        'mixed_low_test_irse_16': 'RAF_blur16_pretrained0-16_irse_freeze',
+        'lowres_irse_16': 'RAF_blur16_irse_freeze',
+        'mixed_hi_test_irse_16': 'RAF_blur0_pretrained0-16_irse_freeze',
     }
 
     test_blurs = {
@@ -538,9 +550,15 @@ if __name__ == '__main__':
         'lowres_irse': 8,
         'hires_irse': 0,
         'mixed_hi_test_irse': 0,
+        'mixed_hi_test_irse_12': 0,
+        'mixed_low_test_irse_12': 12,
+        'lowres_irse_12': 12,
+        'mixed_hi_test_irse_16': 0,
+        'mixed_low_test_irse_16': 16,
+        'lowres_irse_16': 16,
     }
     models = {mdl_nm: create_model(os.path.join(apvit_pth, 'work_dirs', model_names[mdl_nm]), args) for mdl_nm in models2save}
-    test_datasets = {bl: RAF(data_prefix, pipelines[bl], ann_file=ann_file, test_mode=True) for bl in [0, 8, 16]}
+    test_datasets = {bl: RAF(data_prefix, pipelines[bl], ann_file=ann_file, test_mode=True) for bl in [0, 8, 12, 16]}
 
     # Each dataset item should look like:
     #

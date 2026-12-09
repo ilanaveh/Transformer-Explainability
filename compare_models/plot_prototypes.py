@@ -539,9 +539,15 @@ model_sigma_rows = [
     # ('RAF_blur8_freeze', 8),
     # ('RAF_blur16_pretrained0-8_freeze', 16),
     # ('RAF_blur16_pretrained8_freeze', 16),
-    ('RAF_blur0_pretrained0-8_irse_freeze', 0),
-    ('RAF_blur8_pretrained0-8_irse_freeze', 8),
-    ('RAF_blur8_irse_freeze', 8),
+    # ('RAF_blur0_pretrained0-8_irse_freeze', 0),
+    # ('RAF_blur8_pretrained0-8_irse_freeze', 8),
+    # ('RAF_blur8_irse_freeze', 8),
+    # ('RAF_blur0_pretrained0-12_irse_freeze', 0),
+    # ('RAF_blur12_pretrained0-12_irse_freeze', 12),
+    # ('RAF_blur12_irse_freeze', 12),
+    ('RAF_blur0_pretrained0-16_irse_freeze', 0),
+    ('RAF_blur16_pretrained0-16_irse_freeze', 16),
+    ('RAF_blur16_irse_freeze', 16),
 ]
 
 # plot_prototype_grid(

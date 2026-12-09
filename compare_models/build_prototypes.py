@@ -415,10 +415,10 @@ if __name__ == "__main__":
     #     # suf='14_14'
     # )
 
-    save_prototypes_with_mean_faces(
-        prototypes=prototypes_true_correct,
-        output_dir=os.path.join(prototype_dir, 'true_label_correct'),
-    )
+    # save_prototypes_with_mean_faces(
+    #     prototypes=prototypes_true_correct,
+    #     output_dir=os.path.join(prototype_dir, 'true_label_correct'),
+    # )
 
     # save_prototypes_with_mean_faces(
     #     prototypes=prototypes_true_wrong,
