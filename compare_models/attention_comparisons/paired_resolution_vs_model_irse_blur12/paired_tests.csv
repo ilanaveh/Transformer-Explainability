@@ -1,0 +1,2 @@
+n_pairs,mean_delta,median_delta,sd_delta,cohens_dz,mean_delta_ci_low,mean_delta_ci_high,median_delta_ci_low,median_delta_ci_high,wilcoxon_statistic,wilcoxon_p,paired_t_statistic,paired_t_p,permutation_p,alternative
+3068,-0.024576811390081683,-0.023966735582449605,0.021073914385542653,-1.1662195708141494,-0.025338008307659865,-0.0238413261334326,-0.024711244527185202,-0.0230807838766493,220617.0,0.0,-64.59635355025556,0.0,9.99990000099999e-06,two-sided
