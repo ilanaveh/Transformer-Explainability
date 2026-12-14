@@ -1,0 +1,9 @@
+{
+  "distance_a": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\compare_models\\attention_comparisons\\wasserstein_runs\\mixed-irse_blur8_vs_blur0_pred_label\\distances.csv",
+  "distance_b": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\compare_models\\attention_comparisons\\wasserstein_runs\\mixed-irse_vs_low-irse_blur8_pred_label\\distances.csv",
+  "pair_cols": [
+    "image_id"
+  ],
+  "all_correct": false,
+  "delta_definition": "distance A minus distance B"
+}
