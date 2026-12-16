@@ -916,6 +916,8 @@ def compute_per_image_separability(
         )
     )
 
+
+
     between_df = (
         directed_df[
             ~directed_df["same_emotion"]
@@ -1645,14 +1647,14 @@ def analyze_attention_map_class_separability(
         per_image_df
     )
 
-    (
-        label_permutation_summary_df,
-        label_permutation_distribution_df,
-    ) = label_permutation_test_by_model(
-        pairwise_df=pairwise_df,
-        n_permutations=n_label_permutations,
-        random_state=random_state,
-    )
+#    (
+#        label_permutation_summary_df,
+#        label_permutation_distribution_df,
+#    ) = label_permutation_test_by_model(
+#        pairwise_df=pairwise_df,
+#        n_permutations=n_label_permutations,
+#        random_state=random_state,
+#    )
 
     results = {
         "matched_metadata": matched_metadata_df,
@@ -1661,12 +1663,12 @@ def analyze_attention_map_class_separability(
         "model_summary": model_summary_df,
         "emotion_summary": emotion_summary_df,
         "macro_summary": macro_summary_df,
-        "label_permutation_summary": (
-            label_permutation_summary_df
-        ),
-        "label_permutation_distribution": (
-            label_permutation_distribution_df
-        ),
+#        "label_permutation_summary": (
+#            label_permutation_summary_df
+#        ),
+#        "label_permutation_distribution": (
+#            label_permutation_distribution_df
+#        ),
     }
 
     if save_dir is not None:
@@ -1692,31 +1694,35 @@ def analyze_attention_map_class_separability(
 
 if __name__ == "__main__":
     metadata_df = pd.read_csv(
-        "attention_maps/NATIVE_RESOLUTION/metadata_all_models_native.csv"
+        "attention_maps/NATIVE_RESOLUTION/WITH_POOLING/metadata_all_models_native.csv"
     )
 
+    # models_to_compare = [
+    #     "RAF_blur8_pretrained0-8_freeze_fix_projs",
+    #     "RAF_blur8_freeze",
+    # ]
     models_to_compare = [
-        "RAF_blur8_pretrained0-8_freeze_fix_projs",
-        "RAF_blur8_freeze",
+        "RAF_blur8_pretrained0-8_irse_freeze",
+        "RAF_blur8_irse_freeze",
     ]
 
     image_subsets = {
         'all_pred':
             {
                 'target_map_type': 'predicted',
-                'save_dir': "attention_maps/image_attention_separability_sigma8_ALL_PRED",
+                'save_dir': "attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED",
                 'require_correct_all_models': False,
             },
         'all_true':
             {
                 'target_map_type': 'true',
-                'save_dir': "attention_maps/image_attention_separability_sigma8_ALL_TRUE",
+                'save_dir': "attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_TRUE",
                 'require_correct_all_models': False,
             },
         'correct_pred':
             {
                 'target_map_type': 'predicted',
-                'save_dir': "attention_maps/image_attention_separability_sigma8_CORRECT_PRED",
+                'save_dir': "attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_CORRECT_PRED",
                 'require_correct_all_models': True,
             }
     }

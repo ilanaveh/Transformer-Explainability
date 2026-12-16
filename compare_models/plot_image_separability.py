@@ -19,6 +19,13 @@ import pandas as pd
 from create_attn_maps import EMOTIONS
 
 
+NATIVE = True
+POOLING = True
+IRSE = True
+native_dir = '/NATIVE_RESOLUTION' if NATIVE else ''
+pool_dir = '/WITH_POOLING' if POOLING else ''
+irse_suf = '_irse' if IRSE else ''
+
 def _safe_filename_component(value: object) -> str:
     text = str(value)
     text = re.sub(r"[^A-Za-z0-9._-]+", "_", text)
@@ -312,7 +319,7 @@ def plot_separability_by_emotion_bars(
 
 
 img_subset = 'ALL_PRED'  # 'CORRECT_PRED' / 'ALL_PRED' / 'ALL_TRUE'
-pickle_path = f"attention_maps/emotion_separability_tests/{img_subset}/comp_image_separability_data/comp_image_separability_results_per_emotion.pkl"
+pickle_path = f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/comp_image_separability_data{irse_suf}/comp_image_separability_results_per_emotion{irse_suf}.pkl"
 results = pd.read_pickle(pickle_path)
 
 
@@ -328,7 +335,7 @@ figures = plot_separability_by_emotion_bars(
     },
     estimator="mean",
     error_type="sem",
-    output_dir=f"attention_maps/emotion_separability_tests/{img_subset}/figures_bars",
+    output_dir=f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/figures_bars{irse_suf}",
     show=False,
 )
 print('')

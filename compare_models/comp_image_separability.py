@@ -19,7 +19,12 @@ from pathlib import Path
 from create_attn_maps import EMOTIONS
 
 save_results = False
-
+NATIVE = True
+POOLING = True
+IRSE = True
+native_dir = '/NATIVE_RESOLUTION' if NATIVE else ''
+pool_dir = '/WITH_POOLING' if POOLING else ''
+irse_suf = '_irse' if IRSE else ''
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # 1. paired ttest across emotions, without accounting for class imbalance (all images have equal contribution)
@@ -1679,12 +1684,15 @@ def paired_ttests_by_emotion_class_balanced(
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Usage
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-img_subset = 'CORRECT_PRED'  # 'CORRECT_PRED' / 'ALL_PRED' / 'ALL_TRUE'
-results = pd.read_pickle(f'attention_maps/image_attention_separability_sigma8_{img_subset}/attention_map_separability_results.pkl')
+img_subset = 'ALL_PRED'  # 'CORRECT_PRED' / 'ALL_PRED' / 'ALL_TRUE'
+results = pd.read_pickle(f'attention_maps{native_dir}{pool_dir}/image_attention_separability_sigma8{irse_suf}_{img_subset}/attention_map_separability_results.pkl')
 
+# IMPORTANT: models need to be in the right order, since plot_image_separability assumes mdl_a=mixed, mdl_b=low.
 models_to_compare = [
-    "RAF_blur8_pretrained0-8_freeze_fix_projs",
-    "RAF_blur8_freeze",
+    # "RAF_blur8_pretrained0-8_freeze_fix_projs",
+    # "RAF_blur8_freeze",
+    f"RAF_blur8_pretrained0-8{irse_suf}_freeze",
+    f"RAF_blur8{irse_suf}_freeze",
 ]
 
 # matched_df, test_summary_df = (
@@ -1742,8 +1750,8 @@ models_to_compare = [
     confidence_level=0.95,
     require_all_other_emotions=True,
 )
-save_dir = Path(f"attention_maps/emotion_separability_tests/{img_subset}/comp_image_separability_data")
-pickle_filename = "comp_image_separability_results_per_emotion.pkl"
+save_dir = Path(f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/comp_image_separability_data{irse_suf}")
+pickle_filename = f"comp_image_separability_results_per_emotion{irse_suf}.pkl"
 
 comp_results = {
     "per_image_balanced": per_image_balanced_df,
