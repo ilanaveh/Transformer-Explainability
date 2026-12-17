@@ -21,6 +21,8 @@ compare_models/figures
 compare_models/difference_maps
 /compare_models/attention_maps/*
 
+
+!/compare_models/attention_maps/create_overlayed_figures.py
 !/compare_models/attention_maps/NATIVE_RESOLUTION/
 /compare_models/attention_maps/NATIVE_RESOLUTION/*
 
