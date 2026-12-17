@@ -27,9 +27,19 @@ compare_models/difference_maps
 !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/
 /compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/*
 
-!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/
-/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/*
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/emotion_separability_tests/
+/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/emotion_separability_tests/*
 
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/emotion_separability_tests/ALL_PRED/
+/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/emotion_separability_tests/ALL_PRED/*
+
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/emotion_separability_tests/ALL_PRED/comp_image_separability_data_irse/
+/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/emotion_separability_tests/ALL_PRED/comp_image_separability_data_irse/*
+
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/emotion_separability_tests/ALL_PRED/comp_image_separability_data_irse/comp_image_separability_results_per_emotion_irse.pkl
+
+# !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/
+# /compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/*
 # !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/attention_map_separability_results.pkl
 # !/attention_maps/create_overlayed_figures.py
 
