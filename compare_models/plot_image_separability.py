@@ -1,7 +1,7 @@
 """
 4/7/26
 Assumes matched_balanced_scores_df & emotion_tests_df were created by comp_image_separability.py and saved in pickle in:
-attention_maps/emotion_separability_tests/comp_image_separability_data/{img_subset}/comp_image_separability_results_per_emotion.pkl,
+attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/comp_image_separability_results_per_emotion{irse_suf}.pkl,
 where img_subset is ALL_PRED (all images, predicted class) / ALL_TRUE (all images, true class) / CORRECT_PRED (only
 images correctly classified by both models, predicted class - which is the same as true class).
 """
@@ -319,7 +319,7 @@ def plot_separability_by_emotion_bars(
 
 
 img_subset = 'ALL_PRED'  # 'CORRECT_PRED' / 'ALL_PRED' / 'ALL_TRUE'
-pickle_path = f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/comp_image_separability_data{irse_suf}/comp_image_separability_results_per_emotion{irse_suf}.pkl"
+pickle_path = f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/comp_image_separability_results_per_emotion{irse_suf}.pkl"
 results = pd.read_pickle(pickle_path)
 
 

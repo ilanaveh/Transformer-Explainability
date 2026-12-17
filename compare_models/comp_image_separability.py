@@ -1750,7 +1750,7 @@ models_to_compare = [
     confidence_level=0.95,
     require_all_other_emotions=True,
 )
-save_dir = Path(f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/comp_image_separability_data{irse_suf}")
+save_dir = Path(f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}")
 pickle_filename = f"comp_image_separability_results_per_emotion{irse_suf}.pkl"
 
 comp_results = {
