@@ -1,0 +1,129 @@
+﻿"""Render selected examples from img_id_dict.csv or a trusted img_id_dict.pkl.
+
+Run python compare_models/plot_selected_examples.py --help for path overrides.
+Keep selection.md next to the selection file to identify the exact model pair.
+"""
+import argparse
+import json
+from pathlib import Path
+
+import pandas as pd
+from matplotlib.figure import Figure
+from PIL import Image, ImageFilter
+
+if __package__:
+    from . import create_overlayed_figures as overlays
+else:
+    import create_overlayed_figures as overlays
+
+
+def load_selection(path):
+    notes = path.with_name("selection.md").read_text(encoding="utf-8")
+    config = json.loads(notes.split("```json", 1)[1].split("```", 1)[0])
+    models = {role: config[role] for role in ("MIXED", "LOW")}
+    if path.suffix == ".pkl":
+        groups = pd.read_pickle(path)
+        rows = pd.concat(groups, names=["selection_group", "source_index"]).reset_index()
+    else:
+        rows = pd.read_csv(path, dtype={"image_id": str})
+    for model in models.values():
+        if f"{model}_pred_label" not in rows:
+            raise ValueError(f"{path} does not contain predictions for {model} from selection.md")
+    return rows, models
+
+
+def match_maps(rows, models, metadata, sigma, target):
+    data = pd.read_csv(metadata, dtype={"image_id": str})
+    data = data.loc[
+        data["image_id"].isin(rows["image_id"])
+        & data["model"].isin(models.values())
+        & data["sigma"].eq(sigma)
+        & data["target_label"].eq(data[f"{target}_label"])
+    ]
+    keys = ["image_id", "true_label", "pred_label"]
+    for role, model in models.items():
+        lookup = data.loc[data["model"].eq(model), keys + ["map_path"]].drop_duplicates()
+        column = f"{role}_map"
+        lookup = lookup.rename(columns={"pred_label": f"{model}_pred_label", "map_path": column})
+        rows = rows.merge(lookup, on=["image_id", "true_label", f"{model}_pred_label"],
+                          how="left", validate="many_to_one")
+        missing = rows.loc[rows[column].isna(), "image_id"]
+        if not missing.empty:
+            raise ValueError(f"No matching {target} map for {model} at sigma {sigma:g} "
+                             f"for {len(missing)} selections, including {missing.iloc[0]}")
+    return rows
+
+
+def render(row, models, sigma, target, destination):
+    with Image.open(row["original"]) as source:
+        original = source.convert("RGB")
+    blurred = original.filter(ImageFilter.GaussianBlur(radius=sigma))
+    panels = [(original, f"Original · {row['true_label']}"), (blurred, f"Blurred · σ = {sigma:g}")]
+    for role, model in models.items():
+        attention = overlays.load_attention_map(row[f"{role}_map"])
+        attention = overlays.normalize_attention(attention, mode="minmax")
+        attention = overlays.resize_attention(attention, blurred.size, "bilinear")
+        overlay = overlays.create_overlay(
+            blurred, attention, attn_cmap="inferno", alpha=0.85, gamma=1,
+            weighted_alpha=True, image_strength=1,
+        )
+        label = row[f"{model}_pred_label"] if target == "pred" else row["true_label"]
+        panels.append((overlay, f"{role} · {label}"))
+
+    fig = Figure(figsize=(12, 3.4), layout="constrained")
+    for axis, (image, title) in zip(fig.subplots(1, 4), panels):
+        axis.imshow(image)
+        axis.set_title(title)
+        axis.set_axis_off()
+    fig.savefig(destination, dpi=150)
+    fig.clear()
+
+
+def main():
+    native = overlays.NATIVE_DIR
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--examples", type=Path,
+                        default=native / "attention_only/selected_examples/img_id_dict.csv")
+    parser.add_argument("--metadata", type=Path, default=native / "metadata_all_models_native.csv")
+    parser.add_argument("--image-root", type=Path, default=overlays.REPO_ROOT / overlays.paths["RAF_ALIGNED_ROOT"])
+    parser.add_argument("--map-root", type=Path, default=overlays.REPO_ROOT / overlays.paths["ATTENTION_MAP_ROOT"])
+    parser.add_argument("--sigma", type=float, default=8, help="Blur radius and required metadata sigma")
+    parser.add_argument("--target", choices=["pred", "true"], default="pred")
+    parser.add_argument("--output-dir", type=Path)
+    args = parser.parse_args()
+    if args.sigma < 0:
+        parser.error("--sigma must be nonnegative")
+    rows, models = load_selection(args.examples)
+    rows = match_maps(rows, models, args.metadata, args.sigma, args.target)
+    for role in models:
+        column = f"{role}_map"
+        rows[column] = rows[column].map(lambda path: overlays.resolve_map_path(path, args.map_root))
+    if not args.image_root.is_dir():
+        parser.error(f"Image directory missing at {args.image_root}. Supply --image-root.")
+    resolver = overlays.ImageResolver(args.image_root)
+    rows["original"] = rows["image_id"].map(resolver.resolve)
+
+    output = args.output_dir or args.examples.parent / f"figures_sigma{args.sigma:g}_{args.target}"
+    output.mkdir(parents=True, exist_ok=True)
+    files = []
+    for index, row in rows.iterrows():
+        group = overlays.sanitize_filename_component(row["selection_group"])
+        name = overlays.sanitize_filename_component(row["image_id"])
+        filename = f"{index + 1:03d}_{group}_{name}.png"
+        render(row, models, args.sigma, args.target, output / filename)
+        files.append(filename)
+    rows["figure"] = files
+    rows[["figure", "image_id", "original", "MIXED_map", "LOW_map"]].to_csv(
+        output / "figure_sources.csv", index=False
+    )
+    details = {
+        **models, "sigma": args.sigma, "target": args.target,
+        "selected_examples": str(args.examples.resolve()),
+        "metadata": str(args.metadata.resolve()), "figure_count": len(files),
+    }
+    (output / "run.json").write_text(json.dumps(details, indent=2) + "\n", encoding="utf-8")
+    print(f"Saved {len(files)} figures in {output}")
+
+
+if __name__ == "__main__":
+    main()
