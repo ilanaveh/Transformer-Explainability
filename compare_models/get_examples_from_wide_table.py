@@ -3,18 +3,27 @@
 Use wide table with prediction info from mixed and low models (saved from create_overlayed_figures.py), and choose
 example images with low/high confidence from each model.
 Use the output examples for plotting attention-maps via plot_diff_map_single.py.
+Set SAVE_EXAMPLES to True to export the selection beside the input CSV.
+     Output dir: attention_maps\NATIVE_RESOLUTION\WITH_POOLING\attention_only\selected_examples
 
 """
+
+import json
+from pathlib import Path
 
 import pandas as pd
 
 
+SAVE_EXAMPLES = True
 POOLING = True
 pool_dir = '/WITH_POOLING' if POOLING else ''
-MIXED = "RAF_blur8_pretrained0-8_freeze_fix_projs"
-LOW = "RAF_blur8_freeze"
+MIXED = "RAF_blur8_pretrained0-8_irse_freeze"
+LOW = "RAF_blur8_irse_freeze"
+# MIXED = "RAF_blur8_pretrained0-8_freeze_fix_projs"
+# LOW = "RAF_blur8_freeze"
 
-df = pd.read_csv(f'attention_maps/NATIVE_RESOLUTION{pool_dir}/overlayed_figures/wide_pred_table.csv')
+input_csv = Path(f'attention_maps/NATIVE_RESOLUTION{pool_dir}/attention_only/wide_pred_table.csv')
+df = pd.read_csv(input_csv)
 
 configs = {
     'mixed_wins':
@@ -270,18 +279,73 @@ def select_images(
 
     return selected["image_id"].tolist()
 
-img_id_dict = {}
-for ttl, cfg in configs.items():
-    # print(ttl)
-    img_id_dict[ttl] = select_images(
-        df,
-        n=20,
-        **cfg,
-        # include_classes=["Surprise", "Angry", ],
-        # exclude_classes=["Happy", "Neutral"],
-        # n_per_class={cls: 3 for cls in ['Surprise', 'Angry', 'Happy', 'Neutral', 'Sad', 'Disgust', 'Fear']},
-        return_rows=True,
+
+def save_examples(img_id_dict, output_dir, settings):
+    output_dir.mkdir(parents=True, exist_ok=True)
+    model_columns = [
+        f"{model}_{field}"
+        for model in (MIXED, LOW)
+        for field in ("pred_label", "pred_confidence", "true_confidence")
+    ]
+    columns = ["image_id", "true_label", *model_columns, "_selection_score"]
+    exported = {name: rows.filter(items=columns) for name, rows in img_id_dict.items()}
+    pd.to_pickle(exported, output_dir / "img_id_dict.pkl")
+    table = pd.concat(exported, names=["selection_group", "source_index"])
+    table.to_csv(output_dir / "img_id_dict.csv")
+
+    notes = """# Figure selection
+
+Each group starts from the full prediction table. Every model in models_correct
+must predict the true label. Every model in models_incorrect must predict a
+different label. An omitted list imposes no constraint.
+
+Rank all qualifying rows together before filtering by class. For each confidence
+column, high favors larger values and low favors smaller ones. True confidence
+is the probability assigned to the true label. With rank_sum, the best value
+ranks first and ties receive their average rank. The selection score is the
+mean of the available ranks, with smaller scores preferred. Lexicographic
+ranking instead sorts by the listed columns in priority order.
+
+Apply include_classes, then exclude_classes. If n_per_class is set, ignore n
+and take up to the requested number of top rows per class. A mapping selects
+only the listed classes in the order shown. Otherwise take the first n rows
+overall, or all rows if n is null.
+
+Both exports retain model predictions and confidence values only for MIXED and LOW.
+The CSV preserves group order and the original zero-based source row index.
+The pickle stores the dictionary of selected DataFrames.
+
+## Run configuration and selected row counts
+
+"""
+    metadata = {
+        "input_csv": str(input_csv.resolve()),
+        "POOLING": POOLING,
+        "MIXED": MIXED,
+        "LOW": LOW,
+        "settings": settings,
+        "groups": configs,
+        "selected_rows": {name: len(rows) for name, rows in img_id_dict.items()},
+    }
+    (output_dir / "selection.md").write_text(
+        notes + "```json\n" + json.dumps(metadata, indent=2) + "\n```\n", encoding="utf-8"
     )
-    # print(image_ids)
+
+
+settings = dict(
+    n=20,
+    include_classes=None,
+    exclude_classes=None,
+    n_per_class={cls: 3 for cls in ['Surprise', 'Angry', 'Happy', 'Neutral', 'Sad', 'Disgust', 'Fear']},
+    ranking="rank_sum",
+    return_rows=True,
+)
+img_id_dict = {
+    name: select_images(df, **settings, **cfg)
+    for name, cfg in configs.items()
+}
+
+if SAVE_EXAMPLES:
+    save_examples(img_id_dict, input_csv.parent / "selected_examples", settings)
 
 print(img_id_dict)
