@@ -6,6 +6,7 @@ Assumes Transformer-Explainability/compare_models/attention_maps/NATIVE_RESOLUTI
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from pathlib import Path
 from typing import Optional
@@ -43,10 +44,20 @@ INTERPOLATION_METHODS = {
 OVERLAY_ON_FACE = False
 ATTN_WITH_TRANSPARENCY = True  # relevant only if OVERLAY_ON_FACE = False
 
-HOME_DIR = Path('/home/projects/bagon/ilanaveh')
-NATIVE_DIR = HOME_DIR / f'code/Transformer-Explainability/compare_models/attention_maps/NATIVE_RESOLUTION{"/WITH_POOLING" if POOLING else ""}'
-OUTPUT_DIR = NATIVE_DIR/'overlayed_figures' if OVERLAY_ON_FACE else NATIVE_DIR/'attention_only'
-SAVE_PRED_TABLE = False
+REPO_ROOT = Path(__file__).resolve().parents[1]
+# Use example defaults for older local configs and avoid requiring APViT for exports.
+with (REPO_ROOT / "paths.example.json").open(encoding="utf-8-sig") as config:
+    paths = json.load(config)
+local_config = REPO_ROOT / "paths.local.json"
+if local_config.is_file():
+    with local_config.open(encoding="utf-8-sig") as config:
+        paths.update(json.load(config))
+
+NATIVE_DIR = REPO_ROOT / paths["ATTENTION_NATIVE_ROOT"]
+if POOLING:
+    NATIVE_DIR /= "WITH_POOLING"
+OUTPUT_DIR = NATIVE_DIR / ("overlayed_figures" if OVERLAY_ON_FACE else "attention_only")
+DEFAULT_OUTPUTS = "figures"  # "figures", "table", or "both"
 
 
 def sanitize_filename_component(value: object) -> str:
@@ -246,7 +257,7 @@ def load_attention_map(path: Path) -> np.ndarray:
     attention = np.asarray(attention, dtype=np.float32)
     attention = np.squeeze(attention)
 
-    # Accommodate a flattened 14 × 14 map.
+    # Accommodate a flattened 14 ֳ— 14 map.
     if attention.ndim == 1 and attention.size == 14 * 14:
         attention = attention.reshape(14, 14)
 
@@ -555,7 +566,13 @@ def process_metadata(
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Overlay attention maps on their corresponding images."
+        description="Export attention figures, a predictions table, or both."
+    )
+    parser.add_argument(
+        "--outputs",
+        choices=("figures", "table", "both"),
+        default=DEFAULT_OUTPUTS,
+        help="Choose what to save (default: %(default)s). Table mode only reads the CSV.",
     )
 
     parser.add_argument(
@@ -567,22 +584,22 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--image_root",
         type=Path,
-        default=HOME_DIR/'data/RAF-DB/basic/Image/aligned_224',
+        default=REPO_ROOT / paths["RAF_ALIGNED_ROOT"],
         help="Directory containing the original images.",
     )
     parser.add_argument(
         "--output_root",
         type=Path,
         default=OUTPUT_DIR,
-        help="Directory in which model-specific directories will be created.",
+        help="Directory for model-specific figures and/or wide_pred_table.csv.",
     )
     parser.add_argument(
         "--map-root",
         type=Path,
-        default='..',
+        default=REPO_ROOT / paths["ATTENTION_MAP_ROOT"],
         help=(
             "Root directory for relative map_path values. "
-            "Default: metadata CSV directory."
+            "Defaults to ATTENTION_MAP_ROOT in paths.local.json."
         ),
     )
     parser.add_argument(
@@ -793,26 +810,29 @@ def save_predictions_table(
 def main() -> None:
     args = parse_arguments()
 
-    process_metadata(
-        metadata_path=args.metadata_csv,
-        image_root=args.image_root,
-        output_root=args.output_root,
-        map_root=args.map_root,
-        interpolation=args.interpolation,
-        normalization=args.normalization,
-        attn_cmap=args.attn_cmap,
-        alpha=args.alpha,
-        gamma=args.gamma,
-        weighted_alpha=not args.constant_alpha,
-        overwrite=args.overwrite,
-        fail_fast=args.fail_fast,
-        face_cmap=args.face_cmap,
-        threshold=args.threshold,
-        blur_face_sigma=args.blur_face_sigma,
-        overlay_on_face=args.overlay_on_face,
-    )
+    args.output_root.mkdir(parents=True, exist_ok=True)
 
-    if SAVE_PRED_TABLE:
+    if args.outputs in ("figures", "both"):
+        process_metadata(
+            metadata_path=args.metadata_csv,
+            image_root=args.image_root,
+            output_root=args.output_root,
+            map_root=args.map_root,
+            interpolation=args.interpolation,
+            normalization=args.normalization,
+            attn_cmap=args.attn_cmap,
+            alpha=args.alpha,
+            gamma=args.gamma,
+            weighted_alpha=not args.constant_alpha,
+            overwrite=args.overwrite,
+            fail_fast=args.fail_fast,
+            face_cmap=args.face_cmap,
+            threshold=args.threshold,
+            blur_face_sigma=args.blur_face_sigma,
+            overlay_on_face=args.overlay_on_face,
+        )
+
+    if args.outputs in ("table", "both"):
         save_predictions_table(
             metadata_path=args.metadata_csv,
             output_csv=args.output_root / 'wide_pred_table.csv',

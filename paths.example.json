@@ -1,3 +1,6 @@
 {
-    "APVIT_ROOT": "../APViT"
+    "APVIT_ROOT": "../APViT",
+    "ATTENTION_NATIVE_ROOT": "compare_models/attention_maps/NATIVE_RESOLUTION",
+    "ATTENTION_MAP_ROOT": "compare_models",
+    "RAF_ALIGNED_ROOT": "../../data/RAF-DB/basic/Image/aligned_224"
 }
