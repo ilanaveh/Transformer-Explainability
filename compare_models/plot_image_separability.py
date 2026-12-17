@@ -16,9 +16,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from create_attn_maps import EMOTIONS
-
-
+SINGLE_ROW = True  # Set True to save all emotions in one figure.
+# Reorder the names below and uncomment the list to override the RAF-DB order.
+# EMOTION_ORDER = None
+EMOTION_ORDER = ["Happy", "Angry", "Sad", "Surprise", "Fear", "Disgust", "Neutral"]
 NATIVE = True
 POOLING = True
 IRSE = True
@@ -50,6 +51,7 @@ def plot_separability_by_emotion_bars(
     filename_prefix: str = "emotion_separability_barplot",
     dpi: int = 300,
     show: bool = True,
+    single_row: bool = False,
 ) -> dict[Hashable, plt.Figure]:
     """
     Plot one bar plot per emotion, comparing model separability.
@@ -93,10 +95,13 @@ def plot_separability_by_emotion_bars(
     error_type:
         "sem", "std", or "none"
 
+    single_row:
+        Use one row of subplots with a shared y-axis and model legend.
+
     Returns
     -------
     figures:
-        Dictionary mapping emotion -> figure.
+        Dictionary mapping emotion -> figure. In single-row mode all entries share one figure.
     """
     required_score_cols = {
         "true_label",
@@ -146,7 +151,7 @@ def plot_separability_by_emotion_bars(
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
 
-    figures = {}
+    panels = []
 
     for emotion in emotions:
         emotion_scores = (
@@ -206,11 +211,31 @@ def plot_separability_by_emotion_bars(
             error_a = 0.0
             error_b = 0.0
 
-        fig, ax = plt.subplots(figsize=(3, 3))
+        panels.append((emotion, n_images, corrected_p, [center_a, center_b], [error_a, error_b]))
 
-        x_positions = np.array([0, 1], dtype=float)
-        heights = [center_a, center_b]
-        errors = [error_a, error_b]
+    if not panels:
+        return {}
+
+    # Keep the scale comparable across emotions, including both ends of each error bar.
+    heights_all = np.array([panel[3] for panel in panels])
+    errors_all = np.array([panel[4] for panel in panels])
+    low = min(0.0, (heights_all - errors_all).min())
+    high = max(0.0, (heights_all + errors_all).max())
+    span = high - low or 0.01
+    y_lower = low - 0.08 * span
+    y_upper = high + (0.25 if any(panel[2] < 0.05 for panel in panels) else 0.08) * span
+
+    figures = {}
+    x_positions = np.array([0, 1], dtype=float)
+    if single_row:
+        fig, axes = plt.subplots(1, len(panels), figsize=(3 * len(panels), 3),
+                                 sharey=True, squeeze=False)
+
+    for i, (emotion, n_images, corrected_p, heights, errors) in enumerate(panels):
+        if single_row:
+            ax = axes[0, i]
+        else:
+            fig, ax = plt.subplots(figsize=(3, 3))
 
         ax.bar(
             x_positions[0],
@@ -219,6 +244,7 @@ def plot_separability_by_emotion_bars(
             yerr=None if error_type == "none" else errors[0],
             capsize=3 if error_type != "none" else 0,
             color=color_a,
+            label=display_label_a,
             edgecolor="black",
             linewidth=.5,
         )
@@ -230,6 +256,7 @@ def plot_separability_by_emotion_bars(
             yerr=None if error_type == "none" else errors[1],
             capsize=6 if error_type != "none" else 0,
             color=color_b,
+            label=display_label_b,
             edgecolor="black",
             linewidth=1.0,
         )
@@ -244,22 +271,9 @@ def plot_separability_by_emotion_bars(
             elif corrected_p < 0.05:
                 stars = "*"
 
-        score_min = min(np.min(scores_a), np.min(scores_b), 0.0)
-        score_max = max(np.max(scores_a), np.max(scores_b), heights[0], heights[1])
-
-        if error_type != "none":
-            score_max = max(score_max, heights[0] + errors[0], heights[1] + errors[1])
-
-        score_range = score_max - score_min
-        if score_range <= 0:
-            score_range = max(abs(score_max), 1.0) * 0.2
-
-        y_lower = -.02 if 'CORRECT' in output_dir.parent.name else -.002
-        y_upper = .06 if 'CORRECT' in output_dir.parent.name else .015
-
         if stars:
-            bracket_y = (y_upper - .01) if 'CORRECT' in output_dir.parent.name else (y_upper - .002)
-            bracket_h = 0.001  # .04 * score_range
+            bracket_y = high + 0.06 * span
+            bracket_h = 0.04 * span
 
             ax.plot(
                 [x_positions[0], x_positions[0], x_positions[1], x_positions[1]],
@@ -280,35 +294,34 @@ def plot_separability_by_emotion_bars(
                 # fontweight="bold",
             )
 
-            # y_upper = bracket_y + bracket_h + 0.15 * score_range
-        # else:
-        #     y_upper = score_max + 0.15 * score_range
-
-        # y_lower = score_min - 0.08 * score_range
-        # if y_lower > 0 and score_min < 0.25 * score_range:
-        #     y_lower = 0.0
-
         ax.set_ylim(y_lower, y_upper)
-        tick_dif = .02 if 'CORRECT' in output_dir.parent.name else .01
-        ax.set_yticks(np.arange(np.round(y_lower, 2), y_upper+.001, tick_dif))
-
         ax.axhline(0, linestyle="--", linewidth=1, color="black", alpha=0.4)
-        ax.set_xticks(x_positions)
-        ax.set_xticklabels([display_label_a, display_label_b])
-        ax.set_ylabel(ylabel)
+        if single_row:
+            ax.set_xticks([])
+        else:
+            ax.set_xticks(x_positions)
+            ax.set_xticklabels([display_label_a, display_label_b])
+        if not single_row or i == 0:
+            ax.set_ylabel(ylabel)
         ax.set_title(f"{emotion} " f"(N={n_images})")
 
-        # ax.spines["top"].set_visible(False)
-        # ax.spines["right"].set_visible(False)
+        figures[emotion] = fig
+        if single_row and i < len(panels) - 1:
+            continue
 
-        fig.tight_layout()
+        if single_row:
+            handles, labels = ax.get_legend_handles_labels()
+            legend = fig.legend(handles, labels, loc="lower center",
+                                ncol=2 if len(panels) > 1 else 1, frameon=False)
+            bottom = legend.get_window_extent().y1 / fig.bbox.height
+            fig.tight_layout(rect=(0, bottom, 1, 1))
+        else:
+            fig.tight_layout()
 
         if output_dir is not None:
-            safe_emotion = _safe_filename_component(emotion)
-            output_path = output_dir / f"{filename_prefix}__emotion-{safe_emotion}.png"
+            suffix = "all_emotions" if single_row else f"emotion-{_safe_filename_component(emotion)}"
+            output_path = output_dir / f"{filename_prefix}__{suffix}.png"
             fig.savefig(output_path, dpi=dpi, bbox_inches="tight")
-
-        figures[emotion] = fig
 
         if show:
             plt.show()
@@ -318,24 +331,27 @@ def plot_separability_by_emotion_bars(
     return figures
 
 
-img_subset = 'ALL_PRED'  # 'CORRECT_PRED' / 'ALL_PRED' / 'ALL_TRUE'
-pickle_path = f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/comp_image_separability_results_per_emotion{irse_suf}.pkl"
-results = pd.read_pickle(pickle_path)
+if __name__ == "__main__":
+    from create_attn_maps import EMOTIONS
+
+    img_subset = 'ALL_PRED'  # 'CORRECT_PRED' / 'ALL_PRED' / 'ALL_TRUE'
+    pickle_path = f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/comp_image_separability_results_per_emotion{irse_suf}.pkl"
+    results = pd.read_pickle(pickle_path)
 
 
-figures = plot_separability_by_emotion_bars(
-    matched_scores_df=results['matched_balanced_scores'],
-    emotion_tests_df=results['emotion_tests'],
-    model_a="mixed_pretrain",
-    model_b="lowres_pretrain",
-    emotions=EMOTIONS,
-    model_labels={
-        "mixed_pretrain": "Mixed-resolution",
-        "lowres_pretrain": "Low-resolution",
-    },
-    estimator="mean",
-    error_type="sem",
-    output_dir=f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/figures_bars{irse_suf}",
-    show=False,
-)
-print('')
+    figures = plot_separability_by_emotion_bars(
+        matched_scores_df=results['matched_balanced_scores'],
+        emotion_tests_df=results['emotion_tests'],
+        model_a="mixed_pretrain",
+        model_b="lowres_pretrain",
+        emotions=EMOTIONS if EMOTION_ORDER is None else EMOTION_ORDER,
+        model_labels={
+            "mixed_pretrain": "Mixed-resolution",
+            "lowres_pretrain": "Low-resolution",
+        },
+        estimator="mean",
+        error_type="sem",
+        output_dir=f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/figures_bars{irse_suf}",
+        show=False,
+        single_row=SINGLE_ROW,
+    )
