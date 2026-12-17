@@ -21,8 +21,6 @@ compare_models/figures
 compare_models/difference_maps
 /compare_models/attention_maps/*
 
-
-!/compare_models/attention_maps/create_overlayed_figures.py
 !/compare_models/attention_maps/NATIVE_RESOLUTION/
 /compare_models/attention_maps/NATIVE_RESOLUTION/*
 
@@ -39,7 +37,6 @@ compare_models/difference_maps
 # !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/
 # /compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/*
 # !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/attention_map_separability_results.pkl
-# !/attention_maps/create_overlayed_figures.py
 
 # Add since there are two "imagenet.py" one lowercase and one capitilized - to avoid conflict.
 data/imagenet.py

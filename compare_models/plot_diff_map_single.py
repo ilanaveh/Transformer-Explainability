@@ -3,7 +3,7 @@
 Plot the difference map of a single face-image (similar to plot_diff_maps.py, but single image, not mean over subset).
 + show overlayed attention maps of each of the models separately - loaded from
     attention_maps/NATIVE_RESOLUTION{pool_dir}/overlayed_figures, maps were originally created & saved by
-    attention_maps/create_overlayed_figures.py.
+    create_overlayed_figures.py.
 """
 import os
 from pathlib import Path
