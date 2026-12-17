@@ -15,7 +15,6 @@ from typing import Callable, Optional
 import numpy as np
 import pandas as pd
 import torch
-import sys
 import torch.nn.functional as F
 from tqdm import tqdm
 import os
@@ -27,9 +26,7 @@ import json
 import copy
 from baselines.ViT.ViT_LRP import deit_base_patch16_224_apvit as apvit_LRP
 
-apvit_pth = "/home/projects/bagon/ilanaveh/code/Transformers/APViT"
-# apvit_pth = "../../APViT"
-sys.path.insert(0, apvit_pth)
+from project_paths import APVIT_ROOT
 from mmcls.datasets.raf import RAF
 from mmcls.models.classifiers.pool_vit import PoolingVitClassifier
 from mmcls.models.vit.vit_siam_merge import PoolingViT
@@ -517,7 +514,7 @@ def create_model(mdl_pth, mdl_args):
 
 if __name__ == '__main__':
 
-    with open(os.path.join(apvit_pth, 'args_for_build_mdl.json'), 'r') as f:
+    with open(APVIT_ROOT / 'args_for_build_mdl.json', 'r') as f:
         args = json.load(f)
     args['head']['topk'] = (1,)  #
     model_names = {
@@ -557,7 +554,7 @@ if __name__ == '__main__':
         'mixed_low_test_irse_16': 16,
         'lowres_irse_16': 16,
     }
-    models = {mdl_nm: create_model(os.path.join(apvit_pth, 'work_dirs', model_names[mdl_nm]), args) for mdl_nm in models2save}
+    models = {mdl_nm: create_model(os.path.join(APVIT_ROOT, 'work_dirs', model_names[mdl_nm]), args) for mdl_nm in models2save}
     test_datasets = {bl: RAF(data_prefix, pipelines[bl], ann_file=ann_file, test_mode=True) for bl in [0, 8, 12, 16]}
 
     # Each dataset item should look like:

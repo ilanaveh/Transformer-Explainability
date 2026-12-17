@@ -39,3 +39,4 @@ data/Imagenet.py
 
 # Add files with local-machine info:
 backbone_checkpoints_local/
+/paths.local.json

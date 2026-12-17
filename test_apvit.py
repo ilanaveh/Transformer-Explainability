@@ -15,9 +15,8 @@ from baselines.ViT.ViT_LRP import deit_base_patch16_224_apvit as apvit_LRP
 import pandas as pd
 
 import os
-import sys
+from project_paths import APVIT_ROOT
 
-sys.path.insert(0, "/home/projects/bagon/ilanaveh/code/Transformers/APViT")
 from mmcls.models.classifiers.pool_vit import PoolingVitClassifier
 from mmcls.datasets.base_dataset import BaseDataset
 from mmcls.datasets.raf import RAF
@@ -32,7 +31,7 @@ home_pth = '/home/projects/bagon/ilanaveh/code'
 deit_cp_pth = os.path.join(home_pth, 'Transformers/deit/out/jobs_after_adding_seed')
 deit_model_name = 'deit_blur0_BS128'
 
-apvit_cp_pth = os.path.join(home_pth, 'Transformers/APViT/work_dirs')
+apvit_cp_pth = os.path.join(APVIT_ROOT, 'work_dirs')
 # apvit_model_name = 'RAF_blur8'
 apvit_model_name = 'RAF_blur8_pretrained0-8'
 
@@ -120,7 +119,7 @@ dataloader = build_dataloader(dataset,
 
 
 # Load local checkpoint:
-with open(os.path.join(home_pth, 'Transformers/APViT/args_for_build_mdl.json'), 'r') as f:
+with open(APVIT_ROOT / 'args_for_build_mdl.json', 'r') as f:
     args = json.load(f)
 args['head']['topk'] = (1,)  #
 model = PoolingVitClassifier(**args)

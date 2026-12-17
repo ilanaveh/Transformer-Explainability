@@ -3,9 +3,8 @@ import torch
 import torch.nn as nn
 import json
 from baselines.ViT.ViT_LRP import deit_base_patch16_224_apvit as apvit_LRP
-import sys
+from project_paths import APVIT_ROOT
 
-sys.path.insert(0, "/home/projects/bagon/ilanaveh/code/Transformers/APViT")
 from mmcls.models.classifiers.pool_vit import PoolingVitClassifier
 
 
@@ -22,7 +21,7 @@ def get_attn_map():
 
 
 def get_model_apvit(home_pth, apvit_cp_pth, apvit_model_name):
-    with open(os.path.join(home_pth, 'Transformers/APViT/args_for_build_mdl.json'), 'r') as f:
+    with open(APVIT_ROOT / 'args_for_build_mdl.json', 'r') as f:
         args = json.load(f)
     args['head']['topk'] = (1,)  #
     model = PoolingVitClassifier(**args)
