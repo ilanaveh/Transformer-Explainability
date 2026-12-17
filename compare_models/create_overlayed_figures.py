@@ -57,7 +57,7 @@ NATIVE_DIR = REPO_ROOT / paths["ATTENTION_NATIVE_ROOT"]
 if POOLING:
     NATIVE_DIR /= "WITH_POOLING"
 OUTPUT_DIR = NATIVE_DIR / ("overlayed_figures" if OVERLAY_ON_FACE else "attention_only")
-DEFAULT_OUTPUTS = "figures"  # "figures", "table", or "both"
+DEFAULT_OUTPUTS = "table"  # "figures", "table", or "both"
 
 
 def sanitize_filename_component(value: object) -> str:
