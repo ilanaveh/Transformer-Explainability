@@ -257,7 +257,7 @@ def load_attention_map(path: Path) -> np.ndarray:
     attention = np.asarray(attention, dtype=np.float32)
     attention = np.squeeze(attention)
 
-    # Accommodate a flattened 14 ֳ— 14 map.
+    # Accommodate a flattened 14 ײ³ג€” 14 map.
     if attention.ndim == 1 and attention.size == 14 * 14:
         attention = attention.reshape(14, 14)
 
@@ -334,6 +334,7 @@ def create_overlay(
     image_strength: float | None = .5,  # < 1 makes the original image less dominant
     blur_face_sigma: int = 0,
     overlay_on_face: bool = True,
+    opacity_values: np.ndarray | None = None,
 ) -> Image.Image:
     """Overlay a heatmap on an RGB image."""
     if blur_face_sigma > 0:
@@ -342,13 +343,17 @@ def create_overlay(
         image = image.convert("L")
     image_array = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
     attention = np.clip(attention, 0.0, 1.0)
-    # threshold = np.percentile(attention, 80)  # or 60
-    # threshold = .2
-    attention_vis = attention if (threshold is None) else np.clip((attention - threshold) / (attention.max() - threshold),0, 1)
-    attention_vis = attention_vis ** gamma
     heatmap = colormaps.get_cmap(attn_cmap)(attention)[..., :3]
 
     if weighted_alpha:
+        attention_vis = attention if opacity_values is None else np.clip(opacity_values, 0, 1)
+        if threshold is not None:
+            peak = float(attention_vis.max())
+            if peak <= threshold:
+                attention_vis = np.zeros_like(attention_vis)
+            else:
+                attention_vis = np.maximum(attention_vis - threshold, 0) / (peak - threshold)
+        attention_vis = attention_vis ** gamma
         # Areas with no attention remain unchanged.
         alpha_map = alpha * attention_vis[..., np.newaxis]
     else:
@@ -564,6 +569,55 @@ def process_metadata(
         print(f"Error details saved to: {error_log}")
 
 
+def add_attention_options(parser):
+    parser.add_argument(
+        "--interpolation",
+        choices=INTERPOLATION_METHODS,
+        default="bilinear",
+    )
+    parser.add_argument(
+        "--normalization",
+        choices=("minmax", "positive", "none"),
+        default="minmax",
+        help=(
+            "'minmax': normalize the full map; "
+            "'positive': remove negative values and normalize; "
+            "'none': assume maps are already in [0, 1]."
+        ),
+    )
+    parser.add_argument(
+        "--attn_cmap", "--attn-cmap",
+        default="jet",
+        help="Matplotlib colormap used for the attention map.",
+    )
+    parser.add_argument(
+        "--alpha",
+        type=float,
+        default=0.65,
+        help="Maximum heatmap opacity, between 0 and 1.",
+    )
+    parser.add_argument(
+        "--gamma",
+        type=float,
+        default=0.5,
+        help="for scaling alpha, between 0 and 1 for boosting attention values.",
+    )
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=.2,
+        help="for thresholding alpha, between 0 and 1 (higher > smaller colored region).",
+    )
+    parser.add_argument(
+        "--constant-alpha",
+        action="store_true",
+        help=(
+            "Use the same opacity across the map. By default, opacity is "
+            "weighted by the attention value."
+        ),
+    )
+
+
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Export attention figures, a predictions table, or both."
@@ -602,52 +656,7 @@ def parse_arguments() -> argparse.Namespace:
             "Defaults to ATTENTION_MAP_ROOT in paths.local.json."
         ),
     )
-    parser.add_argument(
-        "--interpolation",
-        choices=INTERPOLATION_METHODS,
-        default="bilinear",
-    )
-    parser.add_argument(
-        "--normalization",
-        choices=("minmax", "positive", "none"),
-        default="minmax",
-        help=(
-            "'minmax': normalize the full map; "
-            "'positive': remove negative values and normalize; "
-            "'none': assume maps are already in [0, 1]."
-        ),
-    )
-    parser.add_argument(
-        "--attn_cmap",
-        default="jet",
-        help="Matplotlib colormap used for the attention map.",
-    )
-    parser.add_argument(
-        "--alpha",
-        type=float,
-        default=0.65,
-        help="Maximum heatmap opacity, between 0 and 1.",
-    )
-    parser.add_argument(
-        "--gamma",
-        type=float,
-        default=0.5,
-        help="for scaling alpha, between 0 and 1 for boosting attention values.",
-    )
-    parser.add_argument(
-        "--threshold",
-        type=float,
-        default=.2,
-        help="for thresholding alpha, between 0 and 1 (higher > smaller colored region).",
-    )
-    parser.add_argument(
-        "--constant-alpha",
-        action="store_true",
-        help=(
-            "Use the same opacity across the map. By default, opacity is "
-            "weighted by the attention value."
-        ),
-    )
+    add_attention_options(parser)
     parser.add_argument(
         "--overwrite",
         action="store_true",
