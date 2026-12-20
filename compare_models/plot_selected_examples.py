@@ -82,8 +82,12 @@ def render(row, models, sigma, target, destination, *, normalization, interpolat
         diff = overlays.create_overlay(face, colors, opacity_values=magnitude, **options)
         panels.append((diff, "MIXED − LOW"))
 
-    fig = Figure(figsize=(3 * len(panels), 3.4), layout="constrained")
-    for axis, (image, title) in zip(fig.subplots(1, len(panels)), panels):
+    # Leave a small gap between the input images and the attention maps.
+    widths = [3, 3, 0.2] + [3] * (len(panels) - 2)
+    fig = Figure(figsize=(sum(widths), 3.4), layout="constrained")
+    grid = fig.add_gridspec(1, len(widths), width_ratios=widths)
+    for i, (image, title) in enumerate(panels):
+        axis = fig.add_subplot(grid[0, i if i < 2 else i + 1])
         axis.imshow(image)
         axis.set_title(title)
         axis.set_axis_off()
@@ -96,6 +100,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--examples", type=Path,
                         default=native / "attention_only/selected_examples/img_id_dict.csv")
+    parser.add_argument("--image-ids", nargs="+", metavar="ID",
+                        help="Plot only these image IDs (e.g. test_0764 test_1038). Defaults to all.")
     parser.add_argument("--metadata", type=Path, default=native / "metadata_all_models_native.csv")
     parser.add_argument("--image-root", type=Path, default=overlays.REPO_ROOT / overlays.paths["RAF_ALIGNED_ROOT"])
     parser.add_argument("--map-root", type=Path, default=overlays.REPO_ROOT / overlays.paths["ATTENTION_MAP_ROOT"])
@@ -132,6 +138,11 @@ def main():
         add_diff=args.add_diff,
     )
     rows, models = load_selection(args.examples)
+    if args.image_ids:
+        missing = sorted(set(args.image_ids) - set(rows["image_id"]))
+        if missing:
+            parser.error(f"Unknown image IDs in {args.examples}: {', '.join(missing)}")
+        rows = rows.loc[rows["image_id"].isin(args.image_ids)]
     rows = match_maps(rows, models, args.metadata, args.sigma, args.target)
     for role in models:
         column = f"{role}_map"
@@ -141,7 +152,8 @@ def main():
     resolver = overlays.ImageResolver(args.image_root)
     rows["original"] = rows["image_id"].map(resolver.resolve)
 
-    output = args.output_dir or args.examples.parent / f"figures_sigma{args.sigma:g}_{args.target}"
+    suffix = "_subset" if args.image_ids else ""
+    output = args.output_dir or args.examples.parent / f"figures_sigma{args.sigma:g}_{args.target}{suffix}"
     output.mkdir(parents=True, exist_ok=True)
     files = []
     for index, row in rows.iterrows():
