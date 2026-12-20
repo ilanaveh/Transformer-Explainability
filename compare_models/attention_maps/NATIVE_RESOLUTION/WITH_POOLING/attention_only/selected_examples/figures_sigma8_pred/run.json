@@ -19,5 +19,5 @@
   "target": "pred",
   "selected_examples": "/home/projects/bagon/ilanaveh/code/Transformer-Explainability/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/selected_examples/img_id_dict.csv",
   "metadata": "/home/projects/bagon/ilanaveh/code/Transformer-Explainability/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/metadata_all_models_native.csv",
-  "figure_count": 83
+  "figure_count": 137
 }
