@@ -1,4 +1,4 @@
-﻿"""Render selected examples from img_id_dict.csv or a trusted img_id_dict.pkl.
+"""Render selected examples from img_id_dict.csv or a trusted img_id_dict.pkl.
 
 Run python compare_models/plot_selected_examples.py --help for path overrides.
 Keep selection.md next to the selection file to identify the exact model pair.
@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 from PIL import Image, ImageFilter
@@ -54,24 +55,35 @@ def match_maps(rows, models, metadata, sigma, target):
     return rows
 
 
-def render(row, models, sigma, target, destination):
+def render(row, models, sigma, target, destination, *, normalization, interpolation,
+           blur_face_sigma, add_diff, **options):
     with Image.open(row["original"]) as source:
         original = source.convert("RGB")
     blurred = original.filter(ImageFilter.GaussianBlur(radius=sigma))
     panels = [(original, f"Original · {row['true_label']}"), (blurred, f"Blurred · σ = {sigma:g}")]
+    face = blurred if blur_face_sigma == sigma else original.filter(
+        ImageFilter.GaussianBlur(radius=blur_face_sigma)
+    )
+    maps = {}
     for role, model in models.items():
         attention = overlays.load_attention_map(row[f"{role}_map"])
-        attention = overlays.normalize_attention(attention, mode="minmax")
-        attention = overlays.resize_attention(attention, blurred.size, "bilinear")
-        overlay = overlays.create_overlay(
-            blurred, attention, attn_cmap="inferno", alpha=0.85, gamma=1,
-            weighted_alpha=True, image_strength=1,
-        )
+        attention = overlays.normalize_attention(attention, mode=normalization)
+        maps[role] = overlays.resize_attention(attention, face.size, interpolation)
+        overlay = overlays.create_overlay(face, maps[role], **options)
         label = row[f"{model}_pred_label"] if target == "pred" else row["true_label"]
         panels.append((overlay, f"{role} · {label}"))
 
-    fig = Figure(figsize=(12, 3.4), layout="constrained")
-    for axis, (image, title) in zip(fig.subplots(1, 4), panels):
+    if add_diff:
+        difference = maps["MIXED"] - maps["LOW"]
+        magnitude = np.abs(difference)
+        peak = magnitude.max()
+        # Center zero in the colormap and weight opacity by magnitude.
+        colors = 0.5 + 0.5 * difference / peak if peak else np.full_like(difference, 0.5)
+        diff = overlays.create_overlay(face, colors, opacity_values=magnitude, **options)
+        panels.append((diff, "MIXED − LOW"))
+
+    fig = Figure(figsize=(3 * len(panels), 3.4), layout="constrained")
+    for axis, (image, title) in zip(fig.subplots(1, len(panels)), panels):
         axis.imshow(image)
         axis.set_title(title)
         axis.set_axis_off()
@@ -90,9 +102,35 @@ def main():
     parser.add_argument("--sigma", type=float, default=8, help="Blur radius and required metadata sigma")
     parser.add_argument("--target", choices=["pred", "true"], default="pred")
     parser.add_argument("--output-dir", type=Path)
+    group = parser.add_argument_group("Attention visualization")
+    overlays.add_attention_options(group)
+    group.add_argument("--face-cmap", "--face_cmap", default="rgb",
+                       help="Use gray for grayscale or rgb for original colors beneath heatmaps.")
+    group.add_argument("--blur-face-sigma", "--blur_face_sigma", type=float,
+                       help="Blur beneath heatmaps only. Defaults to --sigma. Use 0 for sharp faces.")
+    group.add_argument("--image-strength", type=float, default=1, help="Face contrast from 0 to 1.")
+    group.add_argument("--overlay-on-face", "--overlay_on_face", action=argparse.BooleanOptionalAction,
+                       default=True, help="Use --no-overlay-on-face for heatmaps alone.")
+    group.add_argument("--add-diff", action="store_true",
+                       help="Show MIXED minus LOW after normalization. Opacity follows magnitude.")
     args = parser.parse_args()
     if args.sigma < 0:
         parser.error("--sigma must be nonnegative")
+    if args.blur_face_sigma is None:
+        args.blur_face_sigma = args.sigma
+    if args.blur_face_sigma < 0 or not args.gamma > 0:
+        parser.error("Face blur must be nonnegative and gamma must be positive")
+    for value in ("alpha", "threshold", "image_strength"):
+        if not 0 <= getattr(args, value) <= 1:
+            parser.error(f"--{value.replace('_', '-')} must be between 0 and 1")
+    style = dict(
+        normalization=args.normalization, interpolation=args.interpolation,
+        attn_cmap=args.attn_cmap, alpha=args.alpha, gamma=args.gamma,
+        weighted_alpha=not args.constant_alpha, threshold=args.threshold or None,
+        face_cmap=args.face_cmap, image_strength=args.image_strength,
+        blur_face_sigma=args.blur_face_sigma, overlay_on_face=args.overlay_on_face,
+        add_diff=args.add_diff,
+    )
     rows, models = load_selection(args.examples)
     rows = match_maps(rows, models, args.metadata, args.sigma, args.target)
     for role in models:
@@ -110,13 +148,14 @@ def main():
         group = overlays.sanitize_filename_component(row["selection_group"])
         name = overlays.sanitize_filename_component(row["image_id"])
         filename = f"{index + 1:03d}_{group}_{name}.png"
-        render(row, models, args.sigma, args.target, output / filename)
+        render(row, models, args.sigma, args.target, output / filename, **style)
         files.append(filename)
     rows["figure"] = files
     rows[["figure", "image_id", "original", "MIXED_map", "LOW_map"]].to_csv(
         output / "figure_sources.csv", index=False
     )
     details = {
+        "visualization": style,
         **models, "sigma": args.sigma, "target": args.target,
         "selected_examples": str(args.examples.resolve()),
         "metadata": str(args.metadata.resolve()), "figure_count": len(files),
