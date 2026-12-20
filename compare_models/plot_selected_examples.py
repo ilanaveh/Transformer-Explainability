@@ -56,7 +56,7 @@ def match_maps(rows, models, metadata, sigma, target):
 
 
 def render(row, models, sigma, target, destination, *, normalization, interpolation,
-           blur_face_sigma, add_diff, **options):
+           blur_face_sigma, add_diff, titles=True, **options):
     with Image.open(row["original"]) as source:
         original = source.convert("RGB")
     blurred = original.filter(ImageFilter.GaussianBlur(radius=sigma))
@@ -84,12 +84,13 @@ def render(row, models, sigma, target, destination, *, normalization, interpolat
 
     # Leave a small gap between the input images and the attention maps.
     widths = [3, 3, 0.2] + [3] * (len(panels) - 2)
-    fig = Figure(figsize=(sum(widths), 3.4), layout="constrained")
+    fig = Figure(figsize=(sum(widths), 3.4 if titles else 3), layout="constrained")
     grid = fig.add_gridspec(1, len(widths), width_ratios=widths)
     for i, (image, title) in enumerate(panels):
         axis = fig.add_subplot(grid[0, i if i < 2 else i + 1])
         axis.imshow(image)
-        axis.set_title(title)
+        if titles:
+            axis.set_title(title)
         axis.set_axis_off()
     fig.savefig(destination, dpi=150)
     fig.clear()
@@ -117,6 +118,8 @@ def main():
     group.add_argument("--image-strength", type=float, default=1, help="Face contrast from 0 to 1.")
     group.add_argument("--overlay-on-face", "--overlay_on_face", action=argparse.BooleanOptionalAction,
                        default=True, help="Use --no-overlay-on-face for heatmaps alone.")
+    group.add_argument("--no-titles", dest="titles", action="store_false",
+                       help="Hide titles above all panels.")
     group.add_argument("--add-diff", action="store_true",
                        help="Show MIXED minus LOW after normalization. Opacity follows magnitude.")
     args = parser.parse_args()
@@ -135,7 +138,7 @@ def main():
         weighted_alpha=not args.constant_alpha, threshold=args.threshold or None,
         face_cmap=args.face_cmap, image_strength=args.image_strength,
         blur_face_sigma=args.blur_face_sigma, overlay_on_face=args.overlay_on_face,
-        add_diff=args.add_diff,
+        add_diff=args.add_diff, titles=args.titles,
     )
     rows, models = load_selection(args.examples)
     if args.image_ids:
