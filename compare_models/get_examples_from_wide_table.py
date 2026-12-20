@@ -4,8 +4,7 @@ Use wide table with prediction info from mixed and low models (saved from create
 example images with low/high confidence from each model.
 Use the output examples for plotting attention-maps via plot_diff_map_single.py.
 Set SAVE_EXAMPLES to True to export the selection beside the input CSV.
-     Output dir: attention_maps\NATIVE_RESOLUTION\WITH_POOLING\attention_only\selected_examples
-
+     Output dir: attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/selected_examples
 """
 
 import json
@@ -336,7 +335,7 @@ settings = dict(
     n=20,
     include_classes=None,
     exclude_classes=None,
-    n_per_class={cls: 3 for cls in ['Surprise', 'Angry', 'Happy', 'Neutral', 'Sad', 'Disgust', 'Fear']},
+    n_per_class={cls: 5 for cls in ['Surprise', 'Angry', 'Happy', 'Neutral', 'Sad', 'Disgust', 'Fear']},
     ranking="rank_sum",
     return_rows=True,
 )

@@ -24,7 +24,7 @@ The pickle stores the dictionary of selected DataFrames.
 
 ```json
 {
-  "input_csv": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\compare_models\\attention_maps\\NATIVE_RESOLUTION\\WITH_POOLING\\attention_only\\wide_pred_table.csv",
+  "input_csv": "/home/projects/bagon/ilanaveh/code/Transformer-Explainability/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/wide_pred_table.csv",
   "POOLING": true,
   "MIXED": "RAF_blur8_pretrained0-8_irse_freeze",
   "LOW": "RAF_blur8_irse_freeze",
@@ -33,13 +33,13 @@ The pickle stores the dictionary of selected DataFrames.
     "include_classes": null,
     "exclude_classes": null,
     "n_per_class": {
-      "Surprise": 3,
-      "Angry": 3,
-      "Happy": 3,
-      "Neutral": 3,
-      "Sad": 3,
-      "Disgust": 3,
-      "Fear": 3
+      "Surprise": 5,
+      "Angry": 5,
+      "Happy": 5,
+      "Neutral": 5,
+      "Sad": 5,
+      "Disgust": 5,
+      "Fear": 5
     },
     "ranking": "rank_sum",
     "return_rows": true
@@ -115,10 +115,10 @@ The pickle stores the dictionary of selected DataFrames.
     }
   },
   "selected_rows": {
-    "mixed_wins": 21,
-    "low_wins": 20,
-    "both_correct": 21,
-    "both_wrong": 21
+    "mixed_wins": 35,
+    "low_wins": 32,
+    "both_correct": 35,
+    "both_wrong": 35
   }
 }
 ```
