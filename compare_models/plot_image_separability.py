@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 SINGLE_ROW = True  # Set True to save all emotions in one figure.
+PLOT_PAIRWISE_MATRIX = False  # Also load the original sigma-8 results and save the matrix.
 # Reorder the names below and uncomment the list to override the RAF-DB order.
 # EMOTION_ORDER = None
 EMOTION_ORDER = ["Happy", "Angry", "Sad", "Surprise", "Fear", "Disgust", "Neutral"]
@@ -331,12 +332,91 @@ def plot_separability_by_emotion_bars(
     return figures
 
 
+def _directed_scores(pairwise, matched, models):
+    """Return between-minus-within distances for each matched image and target."""
+    # Pool sums and counts from both ends of unordered pairs. This avoids
+    # materializing a second copy of the entire pairwise table.
+    sides = []
+    valid = (pairwise["model"].isin(models)
+             & pairwise["image_id_a"].ne(pairwise["image_id_b"])
+             & np.isfinite(pairwise["wasserstein"]))
+    for anchor, target in (("a", "b"), ("b", "a")):
+        keys = ["model", f"image_id_{anchor}", f"label_{anchor}", f"label_{target}"]
+        side = (pairwise.loc[valid, keys + ["wasserstein"]]
+                .groupby(keys, observed=True)["wasserstein"].agg(["sum", "count"]))
+        side.index.names = ["model", "image_id", "true_label", "target"]
+        sides.append(side)
+    totals = sides[0].add(sides[1], fill_value=0)
+    means = (totals["sum"] / totals["count"]).unstack("target")
+    anchors = pd.MultiIndex.from_frame(matched[["image_id", "true_label"]])
+    scores = []
+    for model in models:
+        distances = means.xs(model, level="model").reindex(anchors)
+        within = np.array([
+            distances.at[key, key[1]] for key in anchors
+        ])
+        scores.append(distances.sub(within, axis=0))
+    return scores
+
+
+def plot_separability_matrix(pairwise, results, emotions, output_dir, dpi=300):
+    """Save directed comparisons with the same matched anchors as the summary bars."""
+    if len(emotions) < 2:
+        raise ValueError("The matrix requires at least two emotions.")
+    models, = results["emotion_tests"][["model_a", "model_b"]].drop_duplicates().values
+    matched = results["matched_balanced_scores"]
+    scores = _directed_scores(pairwise, matched, models)
+    for score, column in zip(scores, ["score_model_a", "score_model_b"]):
+        balanced = score.sum(axis=1, skipna=False) / (len(score.columns) - 1)
+        if not np.allclose(balanced, matched[column], atol=1e-7):
+            raise ValueError("Pairwise distances do not reproduce the saved balanced scores.")
+    n = len(emotions)
+    fig, axes = plt.subplots(n, n, figsize=(2*n, 1.7*n), sharey=True, squeeze=False)
+    colors = ["#80c980", "#beadd4"]
+    for i, source in enumerate(emotions):
+        rows = matched["true_label"].eq(source).to_numpy()
+        for j, target in enumerate(emotions):
+            ax = axes[i, j]
+            ax.set_xticks([])
+            if i == 0:
+                ax.set_title(target)
+            if j == 0:
+                ax.set_ylabel(f"{source}\n(N={rows.sum()})")
+            if i == j:
+                ax.set_frame_on(False)
+                ax.tick_params(left=False, labelleft=False)
+                # The first row still needs a visible scale.
+                if i == 0 and n > 1:
+                    axes[0, 1].tick_params(labelleft=True)
+                continue
+            values = np.column_stack([s.loc[rows, target] for s in scores])
+            if not len(values) or not np.isfinite(values).all():
+                raise ValueError(f"Incomplete matched distances for {source} vs {target}")
+            sem = values.std(axis=0, ddof=1) / np.sqrt(len(values)) if len(values) > 1 else None
+            bars = ax.bar([0, 1], values.mean(axis=0), yerr=sem, capsize=3,
+                          width=.65, color=colors, edgecolor="black", linewidth=.5)
+            ax.axhline(0, linestyle="--", color="black", alpha=.4, linewidth=1)
+    fig.suptitle("Separability by reference emotion (rows) and comparison emotion (columns)")
+    fig.legend(bars, ["Mixed-resolution", "Low-resolution"], loc="lower center",
+               ncol=2, frameon=False, title="Mean ± SEM across matched images")
+    fig.tight_layout(rect=(0, .06, 1, .98))
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_dir / "emotion_separability_barplot__pairwise_matrix.png",
+                dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
+    return fig
+
+
 if __name__ == "__main__":
-    from create_attn_maps import EMOTIONS
+    if EMOTION_ORDER is None:
+        from create_attn_maps import EMOTIONS
 
     img_subset = 'ALL_PRED'  # 'CORRECT_PRED' / 'ALL_PRED' / 'ALL_TRUE'
     pickle_path = f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/comp_image_separability_results_per_emotion{irse_suf}.pkl"
     results = pd.read_pickle(pickle_path)
+    emotions = EMOTIONS if EMOTION_ORDER is None else EMOTION_ORDER
+    output_dir = Path(pickle_path).parent / f"figures_bars{irse_suf}"
 
 
     figures = plot_separability_by_emotion_bars(
@@ -344,14 +424,21 @@ if __name__ == "__main__":
         emotion_tests_df=results['emotion_tests'],
         model_a="mixed_pretrain",
         model_b="lowres_pretrain",
-        emotions=EMOTIONS if EMOTION_ORDER is None else EMOTION_ORDER,
+        emotions=emotions,
         model_labels={
             "mixed_pretrain": "Mixed-resolution",
             "lowres_pretrain": "Low-resolution",
         },
         estimator="mean",
         error_type="sem",
-        output_dir=f"attention_maps{native_dir}{pool_dir}/emotion_separability_tests/{img_subset}/figures_bars{irse_suf}",
+        output_dir=output_dir,
         show=False,
         single_row=SINGLE_ROW,
     )
+
+    if PLOT_PAIRWISE_MATRIX:
+        pairwise_path = (Path(f"attention_maps{native_dir}{pool_dir}")
+                         / f"image_attention_separability_sigma8{irse_suf}_{img_subset}"
+                         / "attention_map_separability_results.pkl")
+        pairwise = pd.read_pickle(pairwise_path)["pairwise_distances"]
+        plot_separability_matrix(pairwise, results, emotions, output_dir)
