@@ -28,6 +28,13 @@ compare_models/difference_maps
 /compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/*
 
 !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/metadata_all_models_native.csv
+
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/
+/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/*
+
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/selected_examples
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/wide_pred_table.csv
+
 !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/emotion_separability_tests/
 /compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/emotion_separability_tests/*
 

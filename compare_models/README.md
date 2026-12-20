@@ -1,3 +1,22 @@
+# APViT model comparison
+
+## Recent work
+
+- Added native-resolution metadata and made `wide_pred_table.csv` the default prediction export.
+- Selected high- and low-confidence examples for the MIXED and LOW models. The local [selection folder](attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/selected_examples/) contains the CSV, pickle, and `selection.md` with the model pair and selection criteria.
+- Added a four-panel comparison plotter that records each figure's source image and relevance maps.
+
+## Next steps
+
+1. Keep `selection.md` beside `img_id_dict.csv`. From the repository root, render the selected examples with the default blur and predicted-class target.
+
+   ```powershell
+   python compare_models/plot_selected_examples.py --sigma 8 --target pred
+   ```
+
+2. Review `figures_sigma8_pred/` inside the selection folder. Check the model pair in `run.json` and spot-check image and map paths in `figure_sources.csv`.
+3. Shortlist examples from each confidence group. For misclassified faces, rerun with `--target true` to compare relevance for the correct class.
+
 # Attention-map distances
 
 The standalone analysis works with saved `.npy` maps. It does not require
