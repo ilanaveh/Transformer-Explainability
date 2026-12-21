@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 SINGLE_ROW = True  # Set True to save all emotions in one figure.
-PLOT_PAIRWISE_MATRIX = False  # Also load the original sigma-8 results and save the matrix.
+PLOT_PAIRWISE_MATRIX = True  # Also load the original sigma-8 results and save the matrix.
 # Reorder the names below and uncomment the list to override the RAF-DB order.
 # EMOTION_ORDER = None
 EMOTION_ORDER = ["Happy", "Angry", "Sad", "Surprise", "Fear", "Disgust", "Neutral"]
@@ -417,7 +417,6 @@ if __name__ == "__main__":
     results = pd.read_pickle(pickle_path)
     emotions = EMOTIONS if EMOTION_ORDER is None else EMOTION_ORDER
     output_dir = Path(pickle_path).parent / f"figures_bars{irse_suf}"
-
 
     figures = plot_separability_by_emotion_bars(
         matched_scores_df=results['matched_balanced_scores'],
