@@ -83,6 +83,8 @@ def load_model(args):
     config_path = args.model_args or args.apvit_root / 'args_for_build_mdl.json'
     config = apply_local_paths(json.loads(config_path.read_text(encoding='utf-8')), args.local_paths)
     config['head']['topk'] = (1,)
+    if 'irse' in args.checkpoint.parent.name:
+        config['extractor']['mode'] = 'ir_se'
     with legacy_pretrained_loading():
         model = PoolingVitClassifier(**config)
     if args.checkpoint is not None:
