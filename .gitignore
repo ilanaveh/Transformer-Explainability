@@ -4,7 +4,10 @@ feature_visualization/*.local.json
 codex_handoff/source_snapshot.zip
 codex_handoff/working_changes.patch
 codex_handoff/manifest.json
-/figures/
+/figures/*
+!/figures/apvit_features/
+/figures/apvit_features/*
+!/figures/apvit_features/mean_feature_maps/
 all_good_vis/
 __pycache__
 *.tar
