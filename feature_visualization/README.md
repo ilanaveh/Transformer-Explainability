@@ -51,6 +51,18 @@ compare spatial distributions. All-blur grids use two rows per sigma and model
 pairs are compared at the same sigma. Specify a common Grad-CAM class to explain
 the same class across models. Grad-CAM follows [Selvaraju et al.](https://arxiv.org/abs/1610.02391).
 
+## Resume a batch
+
+Rerun the same command to fill gaps. In `features`, `aggregate`, and the feature
+part of `both`, the script checks the NPZ and JSON for each image, layer, model
+and sigma before preparing images. Only images with missing or outdated maps
+go through the model. Missing PNGs can be drawn from the saved arrays.
+Keep `--data-only` if you want only numerical outputs. Explicit `--layers`
+lets a completed feature batch skip model loading as well.
+
+Use `--recompute` to force a fresh run. The fast check uses metadata, file sizes
+and input/checkpoint timestamps. It does not verify every compressed array.
+
 ## Mean maps over test images
 
 After generating per-image files, run either command:
@@ -70,15 +82,11 @@ Existing matching means are reused by default, without reading individual-image
 map arrays. This makes changes to layouts, channels, color display, or border
 masking fast. Mean files are searched under the output directory and maps
 directory; `--maps-dir` may also point directly into `mean_feature_maps/`.
-With explicit `--models`, `--sigmas`, and `--layers`, mean-feature files are
-loaded by their constructed paths, without scanning folders. Emotion folder
-names come from the fixed RAF emotion list. For saved aggregate maps, also
-specify `--p`; for Grad-CAM, specify `--class-index` to select an exact filename.
-Omitted selections use shallow model-folder and matching-filename discovery,
-never a recursive scan over every JSON file.
-Use `--recompute-means` after adding/changing per-image maps or labels, or to
-discover additional model/layer/emotion groups. If no matching means exist,
-they are computed from the per-image files as before.
+The script checks filenames for additional inputs, fills missing groups, and
+extends existing means using their image counts and newly saved maps.
+This also works with `--mean-source aggregate` and `--by-emotion`.
+Use `--recompute-means` (or `--recompute`) after replacing or removing existing
+input maps, changing labels, or rebuilding maps at the same paths.
 
 Optional filters: `--models m1 m2`, `--layers extractor.body.0 extractor.body.2`,
 and `--sigmas 0 8`. Omitted filters include all saved models/layers/sigmas;

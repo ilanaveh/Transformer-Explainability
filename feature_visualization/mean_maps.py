@@ -3,6 +3,9 @@
 Example: python feature_visualization/mean_maps.py --maps-dir figures/apvit_features
 """
 import json
+import os
+import re
+from zipfile import BadZipFile
 import glob
 from pathlib import Path
 import sys
@@ -73,14 +76,17 @@ def load_cached_means(args):
                  else str(value) for value in args.checkpoints}
     groups, seen_groups = [], set()
     for path in cached_mean_paths(args):
-        info = json.loads(path.read_text(encoding='utf-8'))
+        try:
+            info = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
         if info.get('kind') != 'mean_feature_map' or info.get('source') != args.mean_source:
             continue
         if 'mean_feature_maps' not in args.maps_dir.parts:
             # Do not reuse another dataset's means just because output folders match.
             base = args.maps_dir.resolve()
             if not info.get('source_files') or not all(
-                    Path(source).resolve().is_relative_to(base) for source in info['source_files']):
+                    Path(os.path.abspath(source)).is_relative_to(base) for source in info['source_files']):
                 continue
         if bool(info.get('emotion')) != getattr(args, 'by_emotion', False):
             continue
@@ -100,30 +106,76 @@ def load_cached_means(args):
         if key in seen_groups:
             continue
         data_path = path.with_suffix('.npz')
-        if not data_path.is_file():
-            raise ValueError('Saved mean data is missing: {}; use --recompute-means'.format(data_path))
-        with np.load(data_path, allow_pickle=False) as saved:
-            field = 'mean_map' if 'mean_map' in saved else 'mean_features'
-            values = np.asarray(saved[field], dtype=np.float64)
-            count = int(saved['count'])
+        try:
+            with np.load(data_path, allow_pickle=False) as saved:
+                field = 'mean_map' if 'mean_map' in saved else 'mean_features'
+                values = np.asarray(saved[field], dtype=np.float64)
+                count = int(saved['count'])
+        except (OSError, ValueError, KeyError, EOFError, BadZipFile):
+            continue
         images = set(info['images'])
         expected_dims = 3 if info['source'] == 'features' else 2
         if (values.ndim != expected_dims or not all(values.shape) or not np.isfinite(values).all()
                 or count != len(images) or count != info['image_count'] or count < 1):
-            raise ValueError('Invalid saved mean in {}; use --recompute-means'.format(data_path))
+            continue
         groups.append(dict(info=info, source=info['source'], mean_map=values,
                            images=images, files=info['source_files'], emotion=info.get('emotion'),
-                           raf_label=info.get('raf_label'), cached=True))
+                           raf_label=info.get('raf_label'), cached=True, cache_path=path))
         seen_groups.add(key)
     if groups:
-        print('Loaded {} saved means; individual-image maps were not read. '
-              'Use --recompute-means to include new or changed inputs.'.format(len(groups)))
+        print('Reusing {} saved means.'.format(len(groups)))
     return groups
 
 
-def average_saved_maps(args):
+def pending_sources(args, cached):
+    """Discover uncovered exports by filename, without opening already averaged inputs."""
+    if cached and 'mean_feature_maps' in args.maps_dir.parts:
+        return
+    covered = {os.path.normcase(source) for group in cached for source in group['files']}
+    models = {checkpoint_model_name(value) if len(Path(value).parts) > 1 or Path(value).suffix
+              else str(value) for value in args.checkpoints}
+
+    def selected_folder(name):
+        if name in ('mean_feature_maps', 'compare_models'):
+            return False
+        match = re.fullmatch(r'(.+)_test([0-9]+(?:[.][0-9]+)?(?:e[+-]?[0-9]+)?)', name)
+        return not match or ((not models or match[1] in models)
+                             and (args.blurs is None or float(match[2]) in args.blurs))
+
+    for folder, dirs, names in os.walk(args.maps_dir.resolve()):
+        dirs[:] = [name for name in dirs if selected_folder(name)]
+        for name in names:
+            if not name.endswith('.npz'):
+                continue
+            path = os.path.join(folder, name)
+            if os.path.normcase(path) in covered:
+                continue
+            # Standard exports encode source and layer. Keep custom names for metadata discovery.
+            suffix = re.search(r'_(features|aggregate_p[-+.0-9eE]+|gradcam_class[0-9]+|filters)\.npz$', name)
+            if suffix:
+                if suffix[1].startswith('aggregate_p') and args.mean_p_filter is not None:
+                    if suffix[1] != 'aggregate_p{:g}'.format(args.mean_p_filter):
+                        continue
+                if suffix[1].startswith('gradcam_class') and args.class_index is not None:
+                    if suffix[1] != 'gradcam_class{}'.format(args.class_index):
+                        continue
+                if not suffix[1].startswith(args.mean_source):
+                    continue
+                if args.layers and not any(name[:suffix.start()].endswith('_' + layer.replace('.', '_'))
+                                           for layer in args.layers):
+                    continue
+            yield Path(path)
+
+
+def average_saved_maps(args, paths=None, cached=()):
     """Stream unnormalized arrays; give each distinct image equal weight."""
     groups = {}
+    for group in cached:
+        info = group['info']
+        signature = (info.get('image_size'), tuple(info.get('mean') or ()), tuple(info.get('std') or ()))
+        key = (info['checkpoint'], info['layer'], float(info['blur']), group['source'],
+               info.get('p'), info.get('target_class'), signature, group['emotion'])
+        groups[key] = group
     by_emotion = getattr(args, 'by_emotion', False)
     if by_emotion and (args.labels_file is None or not args.labels_file.is_file()):
         raise ValueError('Computing emotion means requires a RAF-DB --labels-file; saved means can be plotted without it')
@@ -131,7 +183,7 @@ def average_saved_maps(args):
     requested = {checkpoint_model_name(value) if len(Path(value).parts) > 1 or Path(value).suffix
                  else str(value) for value in args.checkpoints}
     duplicates = 0
-    for path in sorted(args.maps_dir.rglob('*.npz')):
+    for path in sorted(pending_sources(args, ()) if paths is None else paths):
         settings_path = path.with_suffix('.json')
         if not settings_path.is_file():
             continue
@@ -183,6 +235,9 @@ def average_saved_maps(args):
                 groups[key] = dict(info=info, source=source, total=np.zeros_like(values), images=set(), files=[],
                                    emotion=emotion, raf_label=raf_label)
             group = groups[key]
+            if group.get('cached'):
+                group['total'] = group.pop('mean_map') * len(group['images'])
+                group['cached'] = False
             if group['total'].shape != values.shape:
                 raise ValueError('Inconsistent map shapes for {}: {}'.format(key[:3], path))
             group['total'] += values
@@ -191,7 +246,8 @@ def average_saved_maps(args):
     if not groups:
         raise ValueError('No matching per-image {} maps found in {}'.format(args.mean_source, args.maps_dir))
     for group in groups.values():
-        group['mean_map'] = group.pop('total') / len(group['images'])
+        if not group.get('cached'):
+            group['mean_map'] = group.pop('total') / len(group['images'])
     return list(groups.values()), duplicates
 
 
@@ -236,8 +292,9 @@ def plot_mean(group, args, prefix):
 def create_means(args):
     groups = [] if getattr(args, 'recompute_means', False) else load_cached_means(args)
     duplicates = 0
-    if not groups:
-        groups, duplicates = average_saved_maps(args)
+    pending = list(pending_sources(args, groups))
+    if pending or not groups:
+        groups, duplicates = average_saved_maps(args, pending, groups)
     output = args.output_dir / 'mean_feature_maps'
     # Detect naming collisions before writing, so distinct checkpoints/preprocessing never overwrite silently.
     prefixes = set()
@@ -260,6 +317,19 @@ def create_means(args):
         info, prefix = group['info'], group['prefix']
         prefix.parent.mkdir(parents=True, exist_ok=True)
         values = group['mean_map']
+        channels = select_channels(values.shape[0], args.channels, args.top_k) if group['source'] == 'features' else None
+        render = not args.data_only and args.emotion_layout in ('separate', 'both')
+        if (group.get('cached') and group['cache_path'] == Path(str(prefix) + '.json').resolve()
+                and (channels is not None or info.get('border') == args.border)):
+            png = Path(str(prefix) + '.png')
+            if render and (not png.is_file() or not png.stat().st_size
+                           or png.stat().st_mtime_ns < group['cache_path'].stat().st_mtime_ns
+                           or info.get('channels') != channels):
+                if channels is not None and info.get('channels') != channels:
+                    info['channels'] = channels
+                    group['cache_path'].write_text(json.dumps(info, indent=2), encoding='utf-8')
+                plot_mean(group, args, prefix)
+            continue
         arrays = dict(mean_map=values, count=np.asarray(len(group['images'])))
         if group.get('emotion'):
             arrays.update(emotion=np.asarray(group['emotion']), raf_label=np.asarray(group['raf_label']))
@@ -276,12 +346,14 @@ def create_means(args):
                         target_class=info.get('target_class') if group['source'] == 'gradcam' else None,
                         image_size=info.get('image_size'), mean=info.get('mean'), std=info.get('std'),
                         border=args.border if group['source'] != 'features' else 0)
+        if channels is not None:
+            metadata['channels'] = channels
         if group.get('emotion'):
             metadata.update(grouping='ground_truth_emotion', emotion=group['emotion'], raf_label=group['raf_label'],
                             labels_file=info.get('labels_file') if group.get('cached') else str(args.labels_file.resolve()),
                             label_convention='original RAF-DB IDs 1-7, not classifier indices')
         Path(str(prefix) + '.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
-        if not args.data_only and getattr(args, 'emotion_layout', 'separate') in ('separate', 'both'):
+        if render:
             plot_mean(group, args, prefix)
         print('Saved {} ({} images)'.format(prefix, len(group['images'])))
     if getattr(args, 'emotion_layout', 'separate') in ('row', 'both'):
@@ -327,6 +399,22 @@ def save_emotion_rows(groups, args):
         prefixes.add(prefix)
         emotions = [group['emotion'] for group in emotion_groups]
         counts = [len(group['images']) for group in emotion_groups]
+        row_json = Path(str(prefix) + '.json')
+        row_npz = Path(str(prefix) + '.npz')
+        if all(group.get('cached') for group in emotion_groups) and row_json.is_file() and row_npz.is_file():
+            try:
+                previous = json.loads(row_json.read_text(encoding='utf-8'))
+            except ValueError:
+                previous = {}
+            if (previous.get('border') == args.border and previous.get('emotions') == emotions
+                    and previous.get('image_counts') == counts and row_npz.stat().st_size
+                    and all(Path(str(group['prefix']) + '.npz').stat().st_mtime_ns <= row_npz.stat().st_mtime_ns
+                            for group in emotion_groups)):
+                png = Path(str(prefix) + '.png')
+                if not args.data_only and (not png.is_file() or not png.stat().st_size
+                                           or png.stat().st_mtime_ns < row_npz.stat().st_mtime_ns):
+                    plot_emotion_row(emotion_groups, display, mask, limit, args, prefix)
+                continue
         np.savez_compressed(str(prefix) + '.npz', raw_spatial_maps=np.stack(raw), display_maps=display,
                             valid_mask=mask, emotions=np.asarray(emotions), image_counts=np.asarray(counts),
                             raf_labels=np.asarray([group['raf_label'] for group in emotion_groups]))

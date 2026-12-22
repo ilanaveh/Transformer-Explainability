@@ -60,6 +60,29 @@ class MeanMapTests(unittest.TestCase):
             groups = create_means(args)
             np.testing.assert_array_equal(groups[0]['mean_map'], 10)
 
+    def test_partial_resume_extends_means_and_fills_missing_layers(self):
+        for source in ('features', 'aggregate'):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                args = self.args(root, '--mean-source', source)
+                values = np.ones((2, 3, 3) if source == 'features' else (3, 3))
+                self.save_input(root, 'a', 'a', values, source=source)
+                self.save_input(root, 'b', 'a', values, source=source, layer='other')
+                first, second = create_means(args)
+                Path(str(second['prefix']) + '.npz').unlink()
+                with mock.patch('numpy.load', wraps=np.load) as reader, \
+                        mock.patch('numpy.savez_compressed', wraps=np.savez_compressed) as writer:
+                    self.assertEqual(len(create_means(args)), 2)
+                    self.assertEqual(writer.call_count, 1)
+                    self.assertNotIn(root / 'a.npz', [call.args[0] for call in reader.call_args_list])
+                    writer.reset_mock()
+                    create_means(args)
+                    writer.assert_not_called()
+                self.save_input(root, 'c', 'c', values * 3, source=source)
+                groups = create_means(args)
+                updated = next(group for group in groups if group['info']['layer'] != 'other')
+                np.testing.assert_array_equal(updated['mean_map'], values * 2)
+
     def test_saved_means_reused_without_opening_individual_maps(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -78,7 +101,7 @@ class MeanMapTests(unittest.TestCase):
                     groups = create_means(args)
             self.assertEqual(len(opened), 1)
             np.testing.assert_array_equal(groups[0]['mean_map'], 2)
-            # New inputs are included only when explicitly recomputing.
+            # A forced rebuild includes all inputs.
             self.save_input(root, 'c', 'c', np.full((2, 3, 3), 8))
             args.recompute_means = True
             refreshed = create_means(args)
@@ -301,6 +324,15 @@ class MeanMapTests(unittest.TestCase):
             args = self.args(root, '--no-data-only')
             create_means(args)
             self.assertEqual(len(list((root / 'output').rglob('*.png'))), 1)
+            png = next((root / 'output').rglob('*.png'))
+            with mock.patch('numpy.savez_compressed') as writer:
+                with mock.patch('feature_visualization.mean_maps.plot_mean') as plot:
+                    create_means(args)
+                    plot.assert_not_called()
+                    png.unlink()
+                    create_means(args)
+                    plot.assert_called_once()
+                writer.assert_not_called()
             self.save_input(root, 'b', 'b', np.ones((2, 4, 4)))
             with self.assertRaises(ValueError):
                 average_saved_maps(args)
