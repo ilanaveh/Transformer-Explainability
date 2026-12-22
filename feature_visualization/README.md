@@ -51,6 +51,26 @@ compare spatial distributions. All-blur grids use two rows per sigma and model
 pairs are compared at the same sigma. Specify a common Grad-CAM class to explain
 the same class across models. Grad-CAM follows [Selvaraju et al.](https://arxiv.org/abs/1610.02391).
 
+## Selected attention examples
+
+Use the image IDs from
+`compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/selected_examples/img_id_dict.csv`
+across all selection groups. For example, to plot individual feature channels:
+
+```powershell
+.\.venv\Scripts\python feature_visualization/main.py --models RAF_blur0_freeze --selected-examples --mode features --layers extractor.input_layer.0 extractor.body.0 extractor.body.1 extractor.body.2
+```
+
+Use `--mode aggregate --p 2` for one spatial map per layer. The default image
+directory is `../../Data/RAF-DB`. Override it with `--input-dir` and optionally
+`--recursive`. Only selected IDs are processed, once each. Missing or ambiguous
+IDs stop the run before inference. Use `--selected-examples path/to/file.csv`
+for another CSV with an `image_id` column. In JSON set `"selected_examples": true`
+or supply a CSV path relative to the config file. Omit `--images`.
+
+To average just this subset, use a separate `--output-dir` for these maps and
+point both `--maps-dir` and `--output-dir` there when running `mean_features`.
+
 ## Resume a batch
 
 Rerun the same command to fill gaps. In `features`, `aggregate`, and the feature

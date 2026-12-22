@@ -40,6 +40,29 @@ class WorkflowTests(unittest.TestCase):
             images.append(path)
         return apvit, images
 
+    def test_selected_examples_limit_inference_and_support_relative_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            apvit, _ = self.setup_inputs(root)
+            for name in ('test_0001.jpg', 'test_0002_aligned.jpg', 'test_0003.jpg'):
+                Image.new('RGB', (16, 16)).save(root / name)
+            csv = root / 'selected.csv'
+            csv.write_text('selection_group,image_id\na,test_0002\nb,test_0001\nc,test_0002\n')
+            args = parse_args(['--apvit-root', str(apvit), '--models', 'a', '--mode', 'features',
+                               '--selected-examples', str(csv), '--input-dir', str(root), '--layers', 'conv',
+                               '--output-dir', str(root / 'out'), '--data-only'])
+            self.assertEqual([p.name for p in args.images], ['test_0002_aligned.jpg', 'test_0001.jpg'])
+            with mock.patch('feature_visualization.workflow.load_model', return_value=TinyModel().eval()):
+                run(args)
+            self.assertEqual(len(list((root / 'out').rglob('*.npz'))), 2)
+            config = root / 'run.json'
+            config.write_text(json.dumps(dict(apvit_root='APViT', models=['a'], input_dir='.',
+                                              selected_examples='selected.csv')))
+            self.assertEqual(parse_args(['--config', str(config)]).images, args.images)
+            csv.write_text('image_id\ntest_9999\n')
+            with self.assertRaises(SystemExit), mock.patch('sys.stderr'):
+                parse_args(['--config', str(config)])
+
     def test_resume_only_missing_inputs(self):
         for mode in ('features', 'aggregate'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:

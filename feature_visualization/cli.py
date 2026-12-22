@@ -1,5 +1,6 @@
 """Command-line/config settings and input discovery. No model imports."""
 import argparse
+import csv
 import glob
 import hashlib
 import json
@@ -7,7 +8,12 @@ import math
 import sys
 from pathlib import Path
 
+from .emotion_labels import image_key
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_EXAMPLES = (REPO_ROOT / 'compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING'
+                    / 'attention_only/selected_examples/img_id_dict.csv')
+DEFAULT_RAF_DIR = REPO_ROOT.parent.parent / 'Data' / 'RAF-DB'
 IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff', '.webp'}
 
 
@@ -25,6 +31,40 @@ def collect_images(patterns=(), input_dir=None, recursive=False):
         files.extend(sorted(directory.rglob('*') if recursive else directory.iterdir()))
     files = [path.resolve() for path in files if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS]
     return list(dict.fromkeys(files))
+
+
+def selected_images(csv_path, directory, recursive=False):
+    """Return only the selected RAF images, preserving the first occurrence of each ID."""
+    try:
+        with csv_path.open(encoding='utf-8-sig', newline='') as stream:
+            rows = csv.DictReader(stream)
+            if 'image_id' not in (rows.fieldnames or []):
+                raise ValueError('Expected an image_id column in {}'.format(csv_path))
+            selected = {}
+            for row in rows:
+                key = image_key((row['image_id'] or '').strip())
+                if not key:
+                    raise ValueError('Empty image_id in {} at line {}'.format(csv_path, rows.line_num))
+                selected.setdefault(key, [])
+    except (OSError, csv.Error) as error:
+        raise ValueError('Cannot read selected examples from {}: {}'.format(csv_path, error)) from error
+    if not selected:
+        raise ValueError('No selected images in {}'.format(csv_path))
+    for path in collect_images(input_dir=directory, recursive=recursive):
+        key = image_key(path)
+        if key in selected:
+            selected[key].append(path)
+    missing = [key for key, files in selected.items() if not files]
+    if missing:
+        raise ValueError('{} selected images missing in {} ({}). Check --input-dir.'.format(
+            len(missing), directory, ', '.join(missing[:8])))
+    images = []
+    for key, files in selected.items():
+        matches = [path for path in files if path.stem.casefold() == key] or files
+        if len(matches) != 1:
+            raise ValueError('Multiple images match {} in {}. Narrow --input-dir.'.format(key, directory))
+        images.append(matches[0])
+    return images
 
 
 def image_tags(images):
@@ -60,6 +100,8 @@ def parse_args(argv=None):
     parser.add_argument('--checkpoint-file', default='epoch_40.pth')
     parser.add_argument('--local-paths', type=Path, default=Path(__file__).with_name('paths.local.json'))
     parser.add_argument('--image', '--images', dest='images', nargs='+', help='Files or quoted wildcard patterns')
+    parser.add_argument('--selected-examples', nargs='?', const=DEFAULT_EXAMPLES, type=Path, metavar='CSV',
+                        help='Use image_id from img_id_dict.csv or another CSV. Search --input-dir or ../../Data/RAF-DB.')
     parser.add_argument('--input-dir', type=Path, help='Process all image files in a directory')
     parser.add_argument('--recursive', action=argparse.BooleanOptionalAction, default=False, help='Include subdirectories')
     parser.add_argument('--mode', choices=('filters', 'features', 'both', 'aggregate', 'gradcam', 'compare_models', 'mean_features'),
@@ -122,6 +164,12 @@ def parse_args(argv=None):
             if settings.get(key) is not None:
                 path = Path(settings[key]).expanduser()
                 settings[key] = path if path.is_absolute() else config_path.parent / path
+        if 'selected_examples' in settings:
+            selection = settings['selected_examples']
+            if isinstance(selection, bool):
+                settings['selected_examples'] = DEFAULT_EXAMPLES if selection else None
+            elif selection is not None:
+                settings['selected_examples'] = config_path.parent / Path(selection).expanduser()
         if 'images' in settings:
             if not isinstance(settings['images'], list):
                 parser.error('Config images must be a list')
@@ -164,6 +212,8 @@ def parse_args(argv=None):
                                        not all(isinstance(layer, str) for layer in args.layers)):
             raise ValueError('layers must be a list of module names')
         args.layers = list(dict.fromkeys(args.layers)) if args.layers else None
+        if args.selected_examples and (args.images or args.mode in ('mean_features', 'filters') or args.list_layers):
+            raise ValueError('--selected-examples requires an image-based mode and cannot be combined with --images')
         if args.mode == 'mean_features':
             if args.list_layers:
                 raise ValueError('--list-layers requires an inference mode')
@@ -192,9 +242,12 @@ def parse_args(argv=None):
                 raise ValueError('Use one sigma, one per model, or --all-blurs')
             if args.mode == 'compare_models' and len(args.checkpoints) < 2:
                 raise ValueError('compare_models requires at least two models')
-        args.images = collect_images(args.images, args.input_dir, args.recursive)
+        if args.selected_examples:
+            args.images = selected_images(args.selected_examples, args.input_dir or DEFAULT_RAF_DIR, args.recursive)
+        else:
+            args.images = collect_images(args.images, args.input_dir, args.recursive)
         if not args.list_layers and args.mode != 'filters' and not args.images:
-            raise ValueError('Specify --images or --input-dir')
+            raise ValueError('Specify --images, --input-dir or --selected-examples')
     except (ValueError, TypeError) as error:
         parser.error(str(error))
     return args
