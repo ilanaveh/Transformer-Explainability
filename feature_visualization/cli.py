@@ -68,6 +68,8 @@ def parse_args(argv=None):
                         help='Saved per-image NPZ/JSON directory for mean_features mode (searched recursively)')
     parser.add_argument('--mean-source', choices=('features', 'aggregate', 'gradcam'), default='features',
                         help='Type of saved maps to average in mean_features mode')
+    parser.add_argument('--recompute', action='store_true',
+                        help='Regenerate feature, aggregate or mean maps even when outputs exist')
     parser.add_argument('--recompute-means', action='store_true',
                         help='Ignore saved means and rebuild them from per-image maps')
     parser.add_argument('--by-emotion', action=argparse.BooleanOptionalAction, default=False,
@@ -133,6 +135,7 @@ def parse_args(argv=None):
                                        else path for path in settings['checkpoints']]
         parser.set_defaults(**settings)
     args = parser.parse_args(argv)
+    args.recompute_means |= args.recompute
     tokens = sys.argv[1:] if argv is None else argv
     args.mean_p_filter = args.p if 'p' in settings or any(token == '--p' or token.startswith('--p=') for token in tokens) else None
     if args.blurs is None and args.mode != 'mean_features':

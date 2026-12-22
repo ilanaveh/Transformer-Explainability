@@ -40,6 +40,41 @@ class WorkflowTests(unittest.TestCase):
             images.append(path)
         return apvit, images
 
+    def test_resume_only_missing_inputs(self):
+        for mode in ('features', 'aggregate'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                apvit, images = self.setup_inputs(root)
+                images.append(root / 'third.png')
+                Image.new('RGB', (16, 16)).save(images[-1])
+                args = parse_args(['--apvit-root', str(apvit), '--models', 'a', '--mode', mode,
+                                   '--images', *map(str, images), '--layers', 'conv', '--image-size', '8',
+                                   '--output-dir', str(root / 'outputs'), '--data-only'])
+                model = TinyModel().eval()
+                with mock.patch('feature_visualization.workflow.load_model', return_value=model) as loader, \
+                        mock.patch.object(model, 'forward', wraps=model.forward) as forward:
+                    run(args)
+                    loader.reset_mock()
+                    forward.reset_mock()
+                    run(args)
+                    loader.assert_not_called()
+                    files = sorted((args.output_dir / 'a_test0').glob('*.npz'))
+                    self.assertEqual(len(files), 3)
+                    files[0].unlink()
+                    files[1].with_suffix('.json').unlink()
+                    run(args)
+                    self.assertEqual(forward.call_count, 2)
+                    self.assertTrue(all(path.exists() for path in files))
+                    args.data_only = False
+                    loader.reset_mock()
+                    run(args)
+                    loader.assert_not_called()
+                    self.assertTrue(all(path.with_suffix('.png').exists() for path in files))
+                    args.data_only = True
+                    args.recompute = True
+                    run(args)
+                    self.assertEqual(forward.call_count, 5)
+
     def test_batch_reuses_models_and_preserves_duplicate_filenames(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

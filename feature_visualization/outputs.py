@@ -5,6 +5,27 @@ from .maps import aggregate_spatial, aggregation_display, select_channels
 from .models import checkpoint_model_name
 
 
+def restore_plot(prefix, info, args):
+    """Render a missing PNG directly from the saved data, without a forward pass."""
+    import numpy as np
+    from PIL import Image
+    from .plotting import plot_channels, plot_spatial
+
+    layer = info['layer']
+    with np.load(str(prefix) + '.npz', allow_pickle=False) as data:
+        image = Image.fromarray(data['input_rgb'])
+        if args.mode == 'aggregate':
+            display, alpha, mask, limit = aggregation_display(data['raw_map'], args.border)
+            plot_spatial(image, args, layer, prefix, display, alpha, mask, limit,
+                         'All-channel spatial aggregation', 'aggregate_p{:g}'.format(args.p))
+            info['plots'] = args.plots
+        else:
+            plot_channels(data['features'], info['channels'], image, args, layer, prefix)
+    if info.get('data_only') or args.mode == 'aggregate':
+        info['data_only'] = False
+        Path(str(prefix) + '.json').write_text(json.dumps(info, indent=2), encoding='utf-8')
+
+
 def save_aggregation(features, image, args, layer, gradcam_result=None):
     import numpy as np
 
@@ -34,7 +55,7 @@ def save_aggregation(features, image, args, layer, gradcam_result=None):
                     layer=layer, p=args.p, feature_shape=list(features.shape) if features is not None else gradcam_result['feature_shape'],
                     aggregation='mean(abs(features)**p, axis=channels)',
                     normalization='divide raw map by spatial sum; zero map remains zero',
-                    border=args.border,
+                    border=args.border, plots=getattr(args, 'plots', ['all']),
                     display='border excluded before spatial normalization and color scaling; '
                             'original grid positions preserved; per-map color limit',
                     colormap='gray_r (white low, black high)',
@@ -48,6 +69,7 @@ def save_aggregation(features, image, args, layer, gradcam_result=None):
                         aggregation='ReLU(sum_c(mean_hw(d logit / d activation_c) * activation_c))',
                         target_class=gradcam_result['target_class'],
                         predicted_class=gradcam_result['predicted_class'])
+    metadata['data_only'] = getattr(args, 'data_only', False)
     Path(str(prefix) + '.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
     print('Saved {}'.format(prefix))
 
@@ -97,6 +119,7 @@ def save_visualization(features, image, args, layer):
                     normalization='independent symmetric color scale per channel; raw values in NPZ',
                     image_size=args.image_size, blur=args.blur,
                     mean=[123.675, 116.28, 103.53], std=[58.395, 57.12, 57.375])
+    metadata['data_only'] = getattr(args, 'data_only', False)
     Path(str(prefix) + '.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
     print('Saved {}'.format(prefix))
 
