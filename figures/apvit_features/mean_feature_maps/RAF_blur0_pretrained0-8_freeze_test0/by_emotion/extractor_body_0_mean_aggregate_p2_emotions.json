@@ -1,0 +1,44 @@
+{
+  "kind": "emotion_mean_row",
+  "source": "aggregate",
+  "checkpoint": "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\APViT\\work_dirs\\RAF_blur0_pretrained0-8_freeze\\epoch_40.pth",
+  "layer": "extractor.body.0",
+  "blur": 0.0,
+  "emotions": [
+    "Surprise",
+    "Fear",
+    "Disgust",
+    "Happy",
+    "Sad",
+    "Angry",
+    "Neutral"
+  ],
+  "image_counts": [
+    329,
+    74,
+    160,
+    1185,
+    478,
+    162,
+    680
+  ],
+  "mean_files": [
+    "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\figures\\apvit_features\\mean_feature_maps\\RAF_blur0_pretrained0-8_freeze_test0\\by_emotion\\Surprise\\extractor_body_0_mean_aggregate_p2.npz",
+    "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\figures\\apvit_features\\mean_feature_maps\\RAF_blur0_pretrained0-8_freeze_test0\\by_emotion\\Fear\\extractor_body_0_mean_aggregate_p2.npz",
+    "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\figures\\apvit_features\\mean_feature_maps\\RAF_blur0_pretrained0-8_freeze_test0\\by_emotion\\Disgust\\extractor_body_0_mean_aggregate_p2.npz",
+    "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\figures\\apvit_features\\mean_feature_maps\\RAF_blur0_pretrained0-8_freeze_test0\\by_emotion\\Happy\\extractor_body_0_mean_aggregate_p2.npz",
+    "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\figures\\apvit_features\\mean_feature_maps\\RAF_blur0_pretrained0-8_freeze_test0\\by_emotion\\Sad\\extractor_body_0_mean_aggregate_p2.npz",
+    "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\figures\\apvit_features\\mean_feature_maps\\RAF_blur0_pretrained0-8_freeze_test0\\by_emotion\\Angry\\extractor_body_0_mean_aggregate_p2.npz",
+    "C:\\Users\\ilana\\Documents\\Zohary\\Faces\\github_projects\\Transformer-Explainability\\figures\\apvit_features\\mean_feature_maps\\RAF_blur0_pretrained0-8_freeze_test0\\by_emotion\\Neutral\\extractor_body_0_mean_aggregate_p2.npz"
+  ],
+  "feature_summary": null,
+  "p": 2,
+  "target_class": null,
+  "normalization": "each spatial map divided by its border-excluded spatial sum",
+  "color_limits": [
+    0,
+    0.0005500850933937893
+  ],
+  "colormap": "gray_r",
+  "border": 1
+}
