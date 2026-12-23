@@ -33,7 +33,7 @@ def load_selection(path):
     return rows, models
 
 
-def match_maps(rows, models, metadata, sigma, target):
+def match_maps(rows, models, metadata, sigma, target, *, single=False):
     data = pd.read_csv(metadata, dtype={"image_id": str})
     data = data.loc[
         data["image_id"].isin(rows["image_id"])
@@ -41,6 +41,17 @@ def match_maps(rows, models, metadata, sigma, target):
         & data["sigma"].eq(sigma)
         & data["target_label"].eq(data[f"{target}_label"])
     ]
+    if single:
+        # Predictions in the selection file may come from a different sigma.
+        keys = ["image_id", "true_label"]
+        lookup = data[keys + ["map_path"]].drop_duplicates()
+        rows = rows.merge(lookup.rename(columns={"map_path": "single_map"}),
+                          on=keys, how="left", validate="many_to_one")
+        missing = rows.loc[rows["single_map"].isna(), "image_id"]
+        if not missing.empty:
+            raise ValueError(f"No matching {target} map for {models['single']} at sigma "
+                             f"{sigma:g} for {missing.iloc[0]}")
+        return rows
     keys = ["image_id", "true_label", "pred_label"]
     for role, model in models.items():
         lookup = data.loc[data["model"].eq(model), keys + ["map_path"]].drop_duplicates()
@@ -70,6 +81,9 @@ def render(row, models, sigma, target, destination, *, normalization, interpolat
         attention = overlays.normalize_attention(attention, mode=normalization)
         maps[role] = overlays.resize_attention(attention, face.size, interpolation)
         overlay = overlays.create_overlay(face, maps[role], **options)
+        if role == "single":
+            overlay.save(destination)
+            return
         label = row[f"{model}_pred_label"] if target == "pred" else row["true_label"]
         panels.append((overlay, f"{role} · {label}"))
 
@@ -108,6 +122,9 @@ def main():
     parser.add_argument("--map-root", type=Path, default=overlays.REPO_ROOT / overlays.paths["ATTENTION_MAP_ROOT"])
     parser.add_argument("--sigma", type=float, default=8, help="Blur radius and required metadata sigma")
     parser.add_argument("--target", choices=["pred", "true"], default="pred")
+    parser.add_argument("--single-model", metavar="MODEL",
+                        help="Save one borderless PNG per example for MIXED, LOW or an exact "
+                             "metadata model name. Add --no-overlay-on-face for transparent PNGs.")
     parser.add_argument("--output-dir", type=Path)
     group = parser.add_argument_group("Attention visualization")
     overlays.add_attention_options(group)
@@ -123,6 +140,8 @@ def main():
     group.add_argument("--add-diff", action="store_true",
                        help="Show MIXED minus LOW after normalization. Opacity follows magnitude.")
     args = parser.parse_args()
+    if args.single_model and args.add_diff:
+        parser.error("--add-diff requires both models and cannot be used with --single-model")
     if args.sigma < 0:
         parser.error("--sigma must be nonnegative")
     if args.blur_face_sigma is None:
@@ -141,12 +160,16 @@ def main():
         add_diff=args.add_diff, titles=args.titles,
     )
     rows, models = load_selection(args.examples)
+    if args.single_model:
+        models = {"single": models.get(args.single_model.upper(), args.single_model)}
+        style["titles"] = False
     if args.image_ids:
         missing = sorted(set(args.image_ids) - set(rows["image_id"]))
         if missing:
             parser.error(f"Unknown image IDs in {args.examples}: {', '.join(missing)}")
         rows = rows.loc[rows["image_id"].isin(args.image_ids)]
-    rows = match_maps(rows, models, args.metadata, args.sigma, args.target)
+    rows = match_maps(rows, models, args.metadata, args.sigma, args.target,
+                      single=bool(args.single_model))
     for role in models:
         column = f"{role}_map"
         rows[column] = rows[column].map(lambda path: overlays.resolve_map_path(path, args.map_root))
@@ -156,6 +179,9 @@ def main():
     rows["original"] = rows["image_id"].map(resolver.resolve)
 
     suffix = "_subset" if args.image_ids else ""
+    if args.single_model:
+        mode = "overlay" if args.overlay_on_face else "transparent"
+        suffix += f"_{overlays.sanitize_filename_component(args.single_model)}_{mode}"
     output = args.output_dir or args.examples.parent / f"figures_sigma{args.sigma:g}_{args.target}{suffix}"
     output.mkdir(parents=True, exist_ok=True)
     files = []
@@ -166,7 +192,7 @@ def main():
         render(row, models, args.sigma, args.target, output / filename, **style)
         files.append(filename)
     rows["figure"] = files
-    rows[["figure", "image_id", "original", "MIXED_map", "LOW_map"]].to_csv(
+    rows[["figure", "image_id", "original", *[f"{role}_map" for role in models]]].to_csv(
         output / "figure_sources.csv", index=False
     )
     details = {
