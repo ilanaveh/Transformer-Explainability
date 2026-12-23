@@ -49,6 +49,21 @@ compare_models/difference_maps
 # /compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/*
 # !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/image_attention_separability_sigma8_irse_ALL_PRED/attention_map_separability_results.pkl
 
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/mixed_low_test_irse/
+/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/mixed_low_test_irse/*
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/mixed_low_test_irse/maps/
+/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/mixed_low_test_irse/maps/*
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/mixed_low_test_irse/maps/image-test_2701__model-RAF_blur8_pretrained0-8_irse_freeze__sigma-8__target-Neutral.npy
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/mixed_low_test_irse/maps/image-test_0964__model-RAF_blur8_pretrained0-8_irse_freeze__sigma-8__target-Surprise.npy
+
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/
+/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/*
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/maps/
+/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/maps/*
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/maps/image-test_2701__model-RAF_blur8_irse_freeze__sigma-8__target-Neutral.npy
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/maps/image-test_0964__model-RAF_blur8_irse_freeze__sigma-8__target-Surprise.npy
+
+
 # Add since there are two "imagenet.py" one lowercase and one capitilized - to avoid conflict.
 data/imagenet.py
 data/Imagenet.py
