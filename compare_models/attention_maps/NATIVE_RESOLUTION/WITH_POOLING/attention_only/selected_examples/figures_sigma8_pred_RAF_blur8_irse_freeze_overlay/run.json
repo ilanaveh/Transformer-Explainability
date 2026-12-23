@@ -1,0 +1,23 @@
+{
+  "visualization": {
+    "normalization": "minmax",
+    "interpolation": "bilinear",
+    "attn_cmap": "jet",
+    "alpha": 0.65,
+    "gamma": 0.5,
+    "weighted_alpha": true,
+    "threshold": 0.2,
+    "face_cmap": "rgb",
+    "image_strength": 1,
+    "blur_face_sigma": 8.0,
+    "overlay_on_face": true,
+    "add_diff": false,
+    "titles": false
+  },
+  "single": "RAF_blur8_irse_freeze",
+  "sigma": 8.0,
+  "target": "pred",
+  "selected_examples": "/home/projects/bagon/ilanaveh/code/Transformer-Explainability/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/attention_only/selected_examples/img_id_dict.csv",
+  "metadata": "/home/projects/bagon/ilanaveh/code/Transformer-Explainability/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/metadata_all_models_native.csv",
+  "figure_count": 137
+}
