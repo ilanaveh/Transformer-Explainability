@@ -398,6 +398,17 @@ if __name__ == "__main__":
     #     image_col='image_id'
     # )
 
+    prototypes_pred_all_group_by_true = build_attention_prototypes_with_mean_faces(
+        df=df,
+        proto_output_size=proto_output_size,
+        face_output_size=face_output_size,
+        only_correct=False,
+        only_wrong=False,
+        target_mode="pred_label",
+        group_cols=("model", "sigma", "true_label"),
+        image_col='image_id'
+    )
+
     prototypes_pred_all = build_attention_prototypes_with_mean_faces(
         df=df,
         proto_output_size=proto_output_size,
@@ -429,6 +440,11 @@ if __name__ == "__main__":
     #     prototypes=prototypes_pred_wrong,
     #     output_dir=os.path.join(prototype_dir, 'pred_label_wrong'),
     # )
+
+    save_prototypes_with_mean_faces(
+        prototypes=prototypes_pred_all_group_by_true,
+        output_dir=os.path.join(prototype_dir, 'true_grouped_pred_maps'),
+    )
 
     save_prototypes_with_mean_faces(
         prototypes=prototypes_pred_all,
