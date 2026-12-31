@@ -110,6 +110,7 @@ compare_models/difference_maps
 !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/maps/image-test_2123__model-RAF_blur8_irse_freeze__sigma-8__target-Happy.npy
 !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/maps/image-test_0162__model-RAF_blur8_irse_freeze__sigma-8__target-Sad.npy
 !/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/maps/image-test_0770__model-RAF_blur8_irse_freeze__sigma-8__target-Sad.npy
+!/compare_models/attention_maps/NATIVE_RESOLUTION/WITH_POOLING/lowres_irse/maps/image-test_2130__model-RAF_blur8_irse_freeze__sigma-8__target-Surprise.npy
 
 # Add since there are two "imagenet.py" one lowercase and one capitilized - to avoid conflict.
 data/imagenet.py
